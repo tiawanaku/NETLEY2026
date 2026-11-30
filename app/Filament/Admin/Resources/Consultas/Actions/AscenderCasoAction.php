@@ -24,15 +24,36 @@ use Filament\Schemas\Components\Wizard;
  */
 class AscenderCasoAction
 {
+    /**
+     * "Imprimir recibo" (paso 3) ya guarda el caso y deja la consulta como
+     * Caso iniciado, pero el asistente sigue abierto (paso 4 y ventana del
+     * recibo). Mientras tanto la acción tiene que seguir "disponible" para
+     * esa consulta, o Filament cierra el asistente: se marca en la sesión
+     * (30 minutos) y se borra al presionar Guardar.
+     */
+    public const SESION = 'ascendiendo_consulta';
+
+    public static function enCurso(Consulta $record): bool
+    {
+        $desde = session(self::SESION.'.'.$record->getKey());
+
+        return $desde !== null && now()->timestamp - (int) $desde < 1800;
+    }
+
+    public static function terminar(Consulta $record): void
+    {
+        session()->forget(self::SESION.'.'.$record->getKey());
+    }
+
     public static function make(): Action
     {
         return Action::make('ascenderCaso')
             ->label('Cliente Ejecutivo')
             ->icon('heroicon-o-arrow-trending-up')
             ->color('success')
-            ->visible(fn (Consulta $record) => $record->caso_id === null
+            ->visible(fn (Consulta $record) => self::enCurso($record) || ($record->caso_id === null
                 && in_array($record->estado, EstadoConsulta::abiertos(), true)
-                && ! (auth()->user()?->hasRole(Rol::Pasante, Rol::Procurador) ?? false))
+                && ! (auth()->user()?->hasRole(Rol::Pasante, Rol::Procurador) ?? false)))
             ->fillForm(function (Consulta $record): array {
                 // Precarga materia legal, delito y abogado(s) desde la última
                 // respuesta registrada y desde el personal que ya atendió
@@ -118,6 +139,7 @@ class AscenderCasoAction
             ->steps(fn (Consulta $record): array => ClienteCasoWizard::steps(function (array $data) use ($record) {
                 $caso = ClienteCasoWizard::crear($data)['caso'];
                 $record->update(['caso_id' => $caso->id, 'estado' => EstadoConsulta::CasoIniciado]);
+                session()->put(self::SESION.'.'.$record->getKey(), now()->timestamp);
 
                 return $caso;
             }))
@@ -140,6 +162,8 @@ class AscenderCasoAction
                         'estado' => EstadoConsulta::CasoIniciado,
                     ]);
                 }
+
+                self::terminar($record);
 
                 Notification::make()->title('Consulta ascendida a caso')->success()->send();
 

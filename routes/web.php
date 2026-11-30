@@ -45,3 +45,14 @@ Route::get('/admin/documentos-caso/{documento}', function (App\Models\DocumentoC
 
     return $disk->response($documento->ruta, basename($documento->ruta), ['Content-Disposition' => 'inline; filename="'.basename($documento->ruta).'"']);
 })->middleware(['web', 'auth'])->name('admin.documentos-caso.ver');
+
+// Recibo de un pago en PDF, para verlo e imprimirlo dentro del panel
+// (ventana flotante del paso 3 de Cliente ejecutivo / Nuevo proceso).
+Route::get('/admin/recibos/{pago}/ver', function (App\Models\Pago $pago) {
+    $pdf = Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.recibo-pago', ['pago' => $pago->load(['cliente', 'caso'])]);
+
+    return response($pdf->output(), 200, [
+        'Content-Type' => 'application/pdf',
+        'Content-Disposition' => 'inline; filename="recibo-'.$pago->nro_recibo.'.pdf"',
+    ]);
+})->middleware(['web', 'auth'])->name('admin.recibo-pago.ver');

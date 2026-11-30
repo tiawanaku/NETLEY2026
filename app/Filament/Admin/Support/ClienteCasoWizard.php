@@ -34,6 +34,7 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Components\Wizard;
 use Filament\Schemas\Components\Wizard\Step;
 use Filament\Support\Enums\Alignment;
+use Filament\Support\Enums\Width;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
@@ -238,34 +239,53 @@ class ClienteCasoWizard
     }
 
     /**
-     * "Imprimir recibo" (paso 3): con "Sí" guarda cliente + proceso + pago
-     * del anticipo (pasos 1 a 3, validados), descarga el recibo con su N°
-     * definitivo y pasa al paso 4. Solo con anticipo y fuera de costas y costos.
+     * "Imprimir recibo" (paso 3): abre una ventana flotante encima del
+     * asistente (sin cerrarlo). Primero pregunta Sí / No; con "Sí" guarda
+     * cliente + proceso + pago del anticipo (pasos 1 a 3, validados), pasa
+     * el asistente al paso 4 y, en la misma ventana, muestra el recibo con
+     * su N° definitivo y el botón "Imprimir". Al cerrarla se sigue en el
+     * paso 4 (todo opcional). Después, el botón queda como "Ver recibo".
+     * Solo con anticipo y fuera de costas y costos.
      */
     protected static function botonImprimirRecibo(Closure $guardarPasos): Actions
     {
+        $guardado = fn (Get $get): bool => filled($get(self::GUARDADO));
+
         return Actions::make([
             Action::make('imprimirReciboAnticipo')
-                ->label('Imprimir recibo')
+                ->label(fn (Get $get): string => $guardado($get) ? 'Ver recibo' : 'Imprimir recibo')
                 ->icon('heroicon-o-printer')
                 ->color('success')
-                ->requiresConfirmation()
-                ->modalIcon('heroicon-o-printer')
-                ->modalHeading('¿Guardar e imprimir el recibo?')
-                // Sin texto (a pedido): vacío, para que Filament no ponga su "¿Está segura/o…?".
-                ->modalDescription(new HtmlString('&#8203;'))
-                ->modalSubmitActionLabel('Sí')
-                ->modalCancelActionLabel('No')
-                // Centrado (lo normal en confirmaciones) Filament pone "No"
-                // primero; así "Sí" va primero.
+                ->modalIcon(fn (Get $get): ?string => $guardado($get) ? null : 'heroicon-o-printer')
+                ->modalHeading(fn (Get $get): string => $guardado($get) ? 'Recibo del anticipo' : '¿Guardar e imprimir el recibo?')
+                ->modalWidth(fn (Get $get): Width => $guardado($get) ? Width::FourExtraLarge : Width::Medium)
+                ->modalContent(fn (Get $get) => $guardado($get)
+                    ? view('filament.admin.clientes.recibo-flotante', ['url' => self::urlReciboAnticipo((int) $get(self::GUARDADO))])
+                    : null)
+                ->modalSubmitAction(fn (Action $action, Get $get) => $guardado($get) ? false : $action->label('Sí'))
+                ->modalCancelActionLabel(fn (Get $get): string => $guardado($get) ? 'Cerrar' : 'No')
+                ->extraModalFooterActions(fn (Get $get): array => $guardado($get) ? [
+                    Action::make('imprimirReciboPdf')
+                        ->label('Imprimir')
+                        ->icon('heroicon-o-printer')
+                        ->color('success')
+                        ->alpineClickHandler("document.getElementById('netley-recibo-frame')?.contentWindow?.print()"),
+                ] : [])
+                // "Sí" primero (a la izquierda).
                 ->modalFooterActionsAlignment(Alignment::Start)
                 // Valida antes de preguntar: si falta algo (ej. forma de
-                // pago), la confirmación no se abre y el error queda a la
-                // vista en el paso 3, en vez de quedar tapado por el Sí/No.
-                ->mountUsing(function (Component $component): void {
-                    $component->getRootContainer()->validate();
+                // pago), la ventana no se abre y el error queda a la vista
+                // en el paso 3.
+                ->mountUsing(function (Component $component, Get $get) use ($guardado): void {
+                    if (! $guardado($get)) {
+                        $component->getRootContainer()->validate();
+                    }
                 })
-                ->action(function (Component $component, Set $set) use ($guardarPasos) {
+                ->action(function (Component $component, Set $set, Get $get, Action $action) use ($guardarPasos, $guardado): void {
+                    if ($guardado($get)) {
+                        return;
+                    }
+
                     $wizard = $component;
 
                     while ($wizard && ! $wizard instanceof Wizard) {
@@ -280,19 +300,27 @@ class ClienteCasoWizard
                     $caso = $guardarPasos($data);
 
                     $set(self::GUARDADO, $caso->id);
-                    Notification::make()->title('Datos guardados')->body('Ahora puedes adjuntar los documentos (opcional) y presionar Guardar.')->success()->send();
+                    Notification::make()->title('Datos guardados')->body('Imprime el recibo; luego puedes adjuntar documentos (opcional) y presionar Guardar.')->success()->send();
 
-                    // Al paso 4 ("Adjuntar documentos").
+                    // Al paso 4 ("Adjuntar documentos"), detrás de esta ventana.
                     $wizard?->nextStep(2);
 
-                    return self::descargarReciboAnticipo($caso);
+                    // La ventana sigue abierta, ahora con el recibo.
+                    $action->halt();
                 }),
         ])
             ->key('imprimir-recibo-paso-3')
             ->alignEnd()
             ->visible(fn (Get $get): bool => blank($get('monto_origen_costas'))
-                && blank($get(self::GUARDADO))
                 && (int) $get('anticipo') > 0);
+    }
+
+    /** URL para ver el PDF del recibo del anticipo de un caso (en la ventana flotante). */
+    public static function urlReciboAnticipo(int $casoId): ?string
+    {
+        $pago = Pago::where('caso_id', $casoId)->orderBy('id')->first();
+
+        return $pago ? route('admin.recibo-pago.ver', $pago) : null;
     }
 
     /** PDF del recibo del anticipo de un caso recién creado. */
@@ -399,9 +427,9 @@ class ClienteCasoWizard
             Placeholder::make('fecha_fin_preview')
                 ->label('Fecha estimada de fin (aprox.)')
                 ->content(function (Get $get): string {
-                    $fin = self::fechaFinEstimada($get('duracion_meses'));
+                    $fin = self::fechaFinEstimada($get('duracion_meses'), $get('fecha_inicio'));
 
-                    return $fin ? $fin->translatedFormat('d/m/Y').' (desde hoy)' : '—';
+                    return $fin ? $fin->translatedFormat('d/m/Y') : '—';
                 }),
         ];
     }
@@ -740,7 +768,7 @@ class ClienteCasoWizard
             $delito = DelitoSelect::datosParaGuardar($data);
 
             $duracionMeses = filled($data['duracion_meses'] ?? null) ? (int) $data['duracion_meses'] : null;
-            $fechaFin = self::fechaFinEstimada($duracionMeses)?->toDateString();
+            $fechaFin = self::fechaFinEstimada($duracionMeses, $data['fecha_inicio'] ?? null)?->toDateString();
 
             // saldo/pagado arrancan en el monto total; el pago del anticipo (si existe)
             // los ajusta automáticamente vía PagoObserver al crearse más abajo.
@@ -956,7 +984,7 @@ class ClienteCasoWizard
     protected static function reglaUltimoPagoAntesDeFin(Get $get): \Closure
     {
         return function (string $attribute, mixed $value, \Closure $fail) use ($get): void {
-            $fechaFin = self::fechaFinEstimada($get('duracion_meses'));
+            $fechaFin = self::fechaFinEstimada($get('duracion_meses'), $get('fecha_inicio'));
 
             if (! $fechaFin) {
                 return;
@@ -1070,14 +1098,18 @@ class ClienteCasoWizard
     }
 
     /**
-     * Estimado aproximado del fin del proceso: fecha actual + duración en
-     * meses (no la fecha de inicio, que puede ser anterior a hoy).
+     * Fecha estimada de fin del proceso: fecha de inicio + duración en
+     * meses (sin fecha de inicio, desde hoy).
      */
-    public static function fechaFinEstimada(mixed $meses): ?Carbon
+    public static function fechaFinEstimada(mixed $meses, mixed $inicio = null): ?Carbon
     {
-        return filled($meses) && (int) $meses > 0
-            ? now()->startOfDay()->addMonthsNoOverflow((int) $meses)
-            : null;
+        if (! filled($meses) || (int) $meses <= 0) {
+            return null;
+        }
+
+        $desde = filled($inicio) ? Carbon::parse($inicio)->startOfDay() : now()->startOfDay();
+
+        return $desde->addMonthsNoOverflow((int) $meses);
     }
 
     /**

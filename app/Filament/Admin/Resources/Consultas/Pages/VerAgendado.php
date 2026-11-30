@@ -61,6 +61,9 @@ class VerAgendado extends EditRecord
     {
         parent::mount($record);
 
+        // Página recién abierta: ya no hay asistente de Cliente ejecutivo en curso.
+        AscenderCasoAction::terminar($this->getRecord());
+
         $this->editando = request()->boolean('editar') && auth()->user()?->puede('editar');
 
         // Motivo "Reagendar" (ver guardarCierre()): monta "agendarCita" acá,
@@ -209,6 +212,13 @@ class VerAgendado extends EditRecord
     /** Mismo criterio que CerrarConsultaAction: solo si sigue abierta y no se ascendió a caso. */
     protected function puedeCerrar(): bool
     {
+        // Con el asistente de Cliente ejecutivo abierto (ya guardado con
+        // "Imprimir recibo"), el Guardar de esta sección sigue existiendo:
+        // es la acción "madre" del asistente y, si desaparece, Filament lo cierra.
+        if (AscenderCasoAction::enCurso($this->getRecord())) {
+            return true;
+        }
+
         return in_array($this->getRecord()->estado, EstadoConsulta::abiertos(), true)
             && $this->getRecord()->caso_id === null;
     }
