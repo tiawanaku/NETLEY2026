@@ -36,9 +36,10 @@ trait ListaSeguimientoCasos
             ->when($ids !== null, fn ($q) => $q->whereHas('personal', fn ($q2) => $q2->whereIn('personal.id', $ids)))
             ->with(['cliente', 'delito'])
             ->withCount([
-                'actuados as pendientes_count' => fn ($q) => $q->where('concluido', false),
-                'actuados as vencidos_count' => fn ($q) => $q->where('concluido', false)->whereDate('fecha', '<', $hoy),
-                'actuados as concluidos_hoy_count' => fn ($q) => $q->where('concluido', true)->whereDate('concluido_at', $hoy),
+                'actuados as pendientes_count' => fn ($q) => $q->pendientes(),
+                'actuados as vencidos_count' => fn ($q) => $q->pendientes()->whereDate('fecha', '<', $hoy),
+                // Informes cargados hoy (filas de "Registrar actuados realizados").
+                'actuados as concluidos_hoy_count' => fn ($q) => $q->whereNotNull('origen_id')->whereDate('created_at', $hoy),
                 'seguimientos as seguimiento_hoy_count' => fn ($q) => $q->where('tipo_registro', 'seguimiento')->whereDate('fecha_seguimiento', $hoy),
                 'seguimientos as informe_hoy_count' => fn ($q) => $q->where('tipo_registro', 'informe')->whereDate('fecha_seguimiento', $hoy),
             ])
@@ -81,9 +82,13 @@ trait ListaSeguimientoCasos
         $hoy = now()->toDateString();
         $actuados = ActuadoCaso::query()
             ->whereIn('caso_id', $casos->pluck('id'))
+            ->with('personal')
+            // Informe: lo realizado hoy y lo que sigue sin informar; a
+            // realizar: solo los solicitados pendientes.
             ->where(fn ($q) => $this->modo() === 'informe'
-                ? $q->where('concluido', false)->orWhereDate('concluido_at', $hoy)
-                : $q->where('concluido', false))
+                ? $q->where(fn ($q2) => $q2->whereNull('origen_id')->where('concluido', false))
+                    ->orWhere(fn ($q2) => $q2->whereNotNull('origen_id')->whereDate('created_at', $hoy))
+                : $q->whereNull('origen_id')->where('concluido', false))
             ->orderByRaw('fecha is null')->orderBy('fecha')->orderBy('hora')->orderBy('id')
             ->get()
             ->groupBy('caso_id');

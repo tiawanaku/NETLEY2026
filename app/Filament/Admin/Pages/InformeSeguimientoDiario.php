@@ -10,7 +10,7 @@ use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 
 /**
- * Seguimiento › Informe seguimiento diario: los casos vigentes con sus
+ * Seguimiento › Registrar actuados realizados: los casos vigentes con sus
  * actuados pendientes y los realizados hoy. "Ver" abre Datos judiciales
  * del caso con "Registrar actuados realizados" ya abierto; al guardar se
  * vuelve aquí para el próximo cliente.
@@ -22,11 +22,11 @@ class InformeSeguimientoDiario extends Page
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentChartBar;
 
-    protected static ?string $navigationLabel = 'Informe seguimiento diario';
+    protected static ?string $navigationLabel = 'Registrar actuados realizados';
 
     protected static \UnitEnum|string|null $navigationGroup = 'Seguimiento';
 
-    protected static ?int $navigationSort = 46;
+    protected static ?int $navigationSort = 39;
 
     protected static ?string $slug = 'seguimiento/informe-diario';
 
@@ -39,12 +39,12 @@ class InformeSeguimientoDiario extends Page
 
     public function getTitle(): string
     {
-        return 'Informe seguimiento diario';
+        return 'Registrar actuados realizados';
     }
 
     protected function migas(): array
     {
-        return [['Seguimiento'], ['Informe seguimiento diario']];
+        return [['Seguimiento'], ['Registrar actuados realizados']];
     }
 
     public function modo(): string
@@ -59,7 +59,7 @@ class InformeSeguimientoDiario extends Page
                 ->label('Imprimir informe del día')
                 ->icon('heroicon-o-printer')
                 ->color('gray')
-                ->action(fn () => $this->imprimir('Informe seguimiento diario')),
+                ->action(fn () => $this->imprimir('Actuados realizados')),
         ];
     }
 }

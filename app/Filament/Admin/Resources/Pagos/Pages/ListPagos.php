@@ -40,15 +40,15 @@ class ListPagos extends ListRecords
 
     public function getTitle(): string
     {
-        return 'Resumen de pagos';
+        return 'Resumen de pagos por gestión, mes y abogado';
     }
 
     protected function getHeaderActions(): array
     {
         return [
-            // A la página Pagos › Nuevo pago (buscar cliente y pagar desde su plan).
+            // A la página Pagos › Registrar pagos (elegir cliente y pagar desde su plan).
             Action::make('nuevoPago')
-                ->label('Nuevo pago')
+                ->label('Registrar pagos')
                 ->icon('heroicon-o-plus-circle')
                 ->visible(fn (): bool => \App\Filament\Admin\Pages\NuevoPago::canAccess())
                 ->url(fn (): string => \App\Filament\Admin\Pages\NuevoPago::getUrl()),

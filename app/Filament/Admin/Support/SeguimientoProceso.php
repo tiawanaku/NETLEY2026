@@ -13,6 +13,7 @@ use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
@@ -23,13 +24,13 @@ use Illuminate\Support\HtmlString;
 /**
  * "Seguimiento del proceso" (Datos judiciales del caso), en dos momentos:
  *
- * 1. Registrar seguimiento diario: fecha, abogada/procuradora, etapa e
- *    instancia (automáticas, se pueden cambiar) y la lista de "Actuados a
- *    realizar" (actuado, detalle, fecha, hora, alarma).
- * 2. Registrar actuados realizados (Informe): los mismos datos y la lista
- *    de actuados pendientes con "Actuado concluido" Sí/No. Uno no concluido
- *    sigue pendiente al día siguiente hasta concluirlo o eliminarlo (quitar
- *    su fila en el informe lo elimina).
+ * 1. Registrar actuados: fecha de registro (automática), etapa e instancia
+ *    (automáticas, se pueden cambiar) y la lista de actuados a realizar
+ *    (actuado, detalle, fecha, hora, alarma y responsable).
+ * 2. Registrar actuados realizados: por cada actuado pendiente, lo que se
+ *    hizo (fecha, hora, actuado, detalle, responsable) con "Pendiente" (el
+ *    requerimiento sigue abierto) y "Alarma". Un actuado no informado sigue
+ *    pendiente al día siguiente.
  *
  * La etapa del proceso no la puede cambiar una procuradora salvo que tenga
  * el privilegio "Cambiar la etapa del proceso" (ver Privilegios).
@@ -49,7 +50,7 @@ class SeguimientoProceso
         return $user && (! $user->hasRole(Rol::Procurador) || $user->puede('cambiar_etapa'));
     }
 
-    /** Abogado/procuradora por defecto: el usuario actual (si es personal) o el primero del caso. */
+    /** Responsable por defecto: el usuario actual (si es personal) o el primero del caso. */
     public static function personalPorDefecto(Caso $caso): ?int
     {
         return auth()->user()?->personal_id ?? $caso->personal()->value('personal.id');
@@ -71,22 +72,31 @@ class SeguimientoProceso
         return $caso->seguimientos()->orderByDesc('fecha_seguimiento')->orderByDesc('id')->first();
     }
 
-    /** Fecha, abogada, etapa e instancia (comunes a los dos formularios). */
-    public static function camposCabecera(Caso $caso): Grid
+    /** Instancias del caso (Juzgado…, Fiscalía…, otras) más "Otros". */
+    public static function opcionesInstancia(Caso $caso): array
+    {
+        return EtapasProceso::instancias($caso) + ['Otros' => 'Otros'];
+    }
+
+    public static function instanciaPorDefecto(Caso $caso): ?string
+    {
+        $opciones = self::opcionesInstancia($caso);
+        $ultima = self::ultimo($caso)?->instancia;
+
+        return $ultima && isset($opciones[$ultima]) ? $ultima : array_key_first($opciones);
+    }
+
+    /** Fecha de registro (automática), etapa e instancia. */
+    public static function camposCabecera(Caso $caso, bool $conInstancia = true): Grid
     {
         $ultimo = self::ultimo($caso);
-        $instancias = EtapasProceso::instancias($caso);
 
-        return Grid::make(['default' => 1, 'md' => 2])->schema([
+        return Grid::make(['default' => 1, 'md' => $conInstancia ? 3 : 2])->schema(array_values(array_filter([
             DatePicker::make('fecha_seguimiento')
-                ->label('Fecha')
+                ->label('Fecha de registro')
                 ->default(now()->toDateString())
-                ->required(),
-            Select::make('personal_id')
-                ->label('Abogada / procuradora')
-                ->options(fn () => self::opcionesPersonal($caso))
-                ->default(fn () => self::personalPorDefecto($caso))
-                ->searchable()
+                ->disabled()
+                ->dehydrated()
                 ->required(),
             Select::make('etapa_proceso')
                 ->label('Etapa del proceso')
@@ -95,123 +105,148 @@ class SeguimientoProceso
                 ->searchable()
                 ->disabled(! self::puedeCambiarEtapa())
                 ->helperText(self::puedeCambiarEtapa() ? null : 'Para cambiar la etapa pide permiso a administración.'),
-            Select::make('instancia')
+            $conInstancia ? Select::make('instancia')
                 ->label('Instancia')
-                ->options($instancias)
-                ->default($ultimo?->instancia ?? array_key_first($instancias))
-                ->searchable(),
-        ]);
+                ->options(fn () => self::opcionesInstancia($caso))
+                ->default(fn () => self::instanciaPorDefecto($caso))
+                ->required()
+                ->searchable() : null,
+        ])));
     }
 
-    /**
-     * Filas de actuados como tabla (N°, Actuado, Detalle, Fecha, Hora,
-     * Alarma y, en el informe, Actuado concluido).
-     */
-    protected static function tablaActuados(string $nombre, bool $conConcluido): Repeater
+    protected static function selectActuado(string $nombre = 'tipo'): Select
     {
-        $columnas = [
-            TableColumn::make('Actuado')->markAsRequired()->width('11rem'),
-            TableColumn::make('Detalle'),
-            TableColumn::make('Fecha')->width('10rem'),
-            TableColumn::make('Hora')->width('7rem'),
-            TableColumn::make('Alarma')->width('5rem'),
-        ];
-
-        $campos = [
-            Hidden::make('id'),
-            Select::make('tipo')->options(array_combine(self::ACTUADOS, self::ACTUADOS))->required()->native(false),
-            TextInput::make('detalle')->maxLength(500),
-            DatePicker::make('fecha'),
-            TimePicker::make('hora')->seconds(false),
-            Toggle::make('alarma')->onColor('danger'),
-        ];
-
-        if ($conConcluido) {
-            $columnas[] = TableColumn::make('Concluido')->width('6rem');
-            $campos[] = Toggle::make('concluido')->onColor('success');
-        }
-
-        return Repeater::make($nombre)
-            ->hiddenLabel()
-            ->table($columnas)
-            ->schema($campos)
-            ->itemNumbers()
-            ->reorderable(false)
-            ->addActionLabel('Agregar otro actuado +')
-            ->columnSpanFull();
+        return Select::make($nombre)->options(array_combine(self::ACTUADOS, self::ACTUADOS))->required()->native(false);
     }
 
-    /** Formulario "Registrar seguimiento diario". */
+    protected static function selectResponsable(Caso $caso): Select
+    {
+        return Select::make('personal_id')
+            ->options(fn () => self::opcionesPersonal($caso))
+            ->default(fn () => self::personalPorDefecto($caso))
+            ->searchable()
+            ->required();
+    }
+
+    /** Formulario "Registrar actuados" (actuados a realizar). */
     public static function formularioSeguimiento(Caso $caso): array
     {
-        $arrastrados = $caso->actuados()->pendientes()->count();
-
         return [
             self::camposCabecera($caso),
             Placeholder::make('actuados_titulo')
                 ->hiddenLabel()
-                ->content(new HtmlString('<strong>Actuados a realizar</strong>'
-                    .($arrastrados ? ' <span style="color:rgb(107 114 128);font-size:.85em;">· además siguen pendientes '.$arrastrados.' de días anteriores (se ven en el informe)</span>' : ''))),
-            self::tablaActuados('actuados', conConcluido: false)
-                ->default([['tipo' => 'Seguimiento', 'detalle' => 'Diario', 'alarma' => false]])
-                ->minItems(1),
+                ->content(new HtmlString('<strong>Actuados a realizar</strong>')),
+            Repeater::make('actuados')
+                ->hiddenLabel()
+                ->table([
+                    TableColumn::make('Actuado')->markAsRequired()->width('11rem'),
+                    TableColumn::make('Detalle'),
+                    TableColumn::make('Fecha')->width('10rem'),
+                    TableColumn::make('Hora')->width('7rem'),
+                    TableColumn::make('Alarma')->width('5rem'),
+                    TableColumn::make('Responsable')->markAsRequired()->width('13rem'),
+                ])
+                ->schema([
+                    self::selectActuado(),
+                    TextInput::make('detalle')->maxLength(500),
+                    DatePicker::make('fecha'),
+                    TimePicker::make('hora')->seconds(false),
+                    Toggle::make('alarma')->onColor('danger'),
+                    self::selectResponsable($caso),
+                ])
+                ->default(fn () => [['tipo' => 'Seguimiento', 'detalle' => null, 'alarma' => false, 'personal_id' => self::personalPorDefecto($caso)]])
+                ->minItems(1)
+                ->itemNumbers()
+                ->reorderable(false)
+                ->addActionLabel('Agregar otro actuado +')
+                ->columnSpanFull(),
         ];
     }
 
-    /** Formulario "Registrar actuados realizados" (Informe). */
+    /** Formulario "Registrar actuados realizados" (informe). */
     public static function formularioInforme(Caso $caso): array
     {
         return [
-            self::camposCabecera($caso),
+            self::camposCabecera($caso, conInstancia: false),
             Placeholder::make('actuados_titulo')
                 ->hiddenLabel()
-                ->content(new HtmlString('<strong>Actuados a realizar</strong> <span style="color:rgb(107 114 128);font-size:.85em;">· marca "Concluido" en lo que se hizo; lo no concluido sigue pendiente mañana. Quitar una fila elimina ese actuado.</span>')),
-            self::tablaActuados('actuados', conConcluido: true),
+                ->content(new HtmlString('<strong>Actuados realizados</strong> <span style="color:rgb(107 114 128);font-size:.85em;">· cada fila es un actuado pendiente: anota qué se hizo. Marca "Pendiente" si hay que volver a hacerlo (pasa a Requerimientos pendientes) y "Alarma" para recordarlo. Quitar una fila solo la deja sin informar hoy.</span>')),
+            Repeater::make('actuados')
+                ->hiddenLabel()
+                ->table([
+                    TableColumn::make('Solicitado')->width('13rem'),
+                    TableColumn::make('Fecha')->markAsRequired()->width('9.5rem'),
+                    TableColumn::make('Hora')->width('6.5rem'),
+                    TableColumn::make('Actuado')->markAsRequired()->width('10rem'),
+                    TableColumn::make('Detalle')->markAsRequired(),
+                    TableColumn::make('Responsable')->markAsRequired()->width('11rem'),
+                    TableColumn::make('Pendiente')->width('5.5rem'),
+                    TableColumn::make('Alarma')->width('5rem'),
+                ])
+                ->schema([
+                    Hidden::make('origen_id'),
+                    Textarea::make('solicitado')->rows(2)->disabled()->dehydrated(false)->placeholder('Nuevo (no estaba solicitado)'),
+                    DatePicker::make('fecha')->default(now()->toDateString())->required(),
+                    TimePicker::make('hora')->seconds(false),
+                    self::selectActuado(),
+                    TextInput::make('detalle')->required()->maxLength(500),
+                    self::selectResponsable($caso),
+                    Toggle::make('pendiente')->onColor('warning'),
+                    Toggle::make('alarma')->onColor('danger'),
+                ])
+                ->default([])
+                ->itemNumbers()
+                ->reorderable(false)
+                ->addActionLabel('Agregar actuado realizado no solicitado +')
+                ->columnSpanFull(),
         ];
     }
 
     /**
-     * Precarga del informe: fecha, abogada, etapa e instancia automáticas
-     * (fillForm() reemplaza los default() de los campos) y los pendientes.
+     * Precarga del informe: fecha, etapa automáticas (fillForm() reemplaza
+     * los default() de los campos) y una fila por actuado pendiente.
      */
     public static function datosInforme(Caso $caso): array
     {
-        $ultimo = self::ultimo($caso);
-
         return [
             'fecha_seguimiento' => now()->toDateString(),
-            'personal_id' => self::personalPorDefecto($caso),
-            'etapa_proceso' => $ultimo?->etapa_proceso,
-            'instancia' => $ultimo?->instancia ?? array_key_first(EtapasProceso::instancias($caso)),
+            'etapa_proceso' => self::ultimo($caso)?->etapa_proceso,
             'actuados' => self::pendientesParaInforme($caso),
         ];
     }
 
-    /** Pendientes para precargar el informe (con su id para actualizarlos). */
+    /** Una fila de informe por actuado pendiente (con su solicitado como referencia). */
     public static function pendientesParaInforme(Caso $caso): array
     {
-        return $caso->actuados()->pendientes()->orderByRaw('fecha is null')->orderBy('fecha')->orderBy('hora')->orderBy('id')->get()
+        return $caso->actuados()->pendientes()->with(['personal', 'informes'])
+            ->orderByRaw('fecha is null')->orderBy('fecha')->orderBy('hora')->orderBy('id')->get()
             ->map(fn (ActuadoCaso $a) => [
-                'id' => $a->id,
+                'origen_id' => $a->id,
+                'solicitado' => collect([
+                    trim(($a->cuando ? $a->cuando.' · ' : '').$a->tipo.($a->instancia ? ' ('.$a->instancia.')' : '')),
+                    $a->detalle,
+                    $a->informes->last()?->pendiente ? 'Último informe: '.$a->informes->last()->detalle : null,
+                ])->filter()->join("\n"),
+                'fecha' => now()->toDateString(),
+                'hora' => null,
                 'tipo' => $a->tipo,
-                'detalle' => $a->detalle,
-                'fecha' => $a->fecha?->toDateString(),
-                'hora' => $a->hora ? substr($a->hora, 0, 5) : null,
-                'alarma' => $a->alarma,
-                'concluido' => false,
+                'detalle' => null,
+                'personal_id' => $a->personal_id ?? self::personalPorDefecto($caso),
+                'pendiente' => false,
+                'alarma' => false,
             ])->values()->all();
     }
 
     /** Datos comunes del registro (la etapa bloqueada conserva la anterior). */
     protected static function datosRegistro(Caso $caso, array $data, string $tipo): array
     {
-        $personal = filled($data['personal_id'] ?? null) ? Personal::find($data['personal_id']) : null;
+        $personal = auth()->user()?->personal;
 
         return [
             'tipo_registro' => $tipo,
             'fecha_seguimiento' => $data['fecha_seguimiento'] ?? now(),
             'personal_id' => $personal?->id,
-            'responsable' => $personal ? mb_substr($personal->nombre_completo, 0, 100) : null,
+            'responsable' => $personal ? mb_substr($personal->nombre_completo, 0, 100) : mb_substr((string) auth()->user()?->name, 0, 100),
             'etapa_proceso' => array_key_exists('etapa_proceso', $data) ? $data['etapa_proceso'] : self::ultimo($caso)?->etapa_proceso,
             'instancia' => $data['instancia'] ?? null,
             'tipo_actuacion' => $tipo === 'informe' ? 'Informe' : 'Seguimiento',
@@ -223,16 +258,18 @@ class SeguimientoProceso
         return [
             'tipo' => $fila['tipo'],
             'detalle' => filled($fila['detalle'] ?? null) ? trim($fila['detalle']) : null,
-            'fecha' => $fila['fecha'] ?: null,
-            'hora' => $fila['hora'] ?: null,
+            'fecha' => ($fila['fecha'] ?? null) ?: null,
+            'hora' => ($fila['hora'] ?? null) ?: null,
             'alarma' => (bool) ($fila['alarma'] ?? false),
+            'personal_id' => filled($fila['personal_id'] ?? null) ? (int) $fila['personal_id'] : null,
         ];
     }
 
     /** Texto para la cronología y el portal del cliente (observaciones). */
     protected static function resumen(string $titulo, iterable $actuados): string
     {
-        $lineas = collect($actuados)->map(fn ($a) => '• '.$a['tipo'].(filled($a['detalle'] ?? null) ? ': '.$a['detalle'] : ''));
+        $lineas = collect($actuados)->map(fn ($a) => '• '.$a['tipo'].(filled($a['detalle'] ?? null) ? ': '.$a['detalle'] : '')
+            .(! empty($a['pendiente']) ? ' (pendiente)' : ''));
 
         return $lineas->isEmpty() ? $titulo : $titulo."\n".$lineas->join("\n");
     }
@@ -248,7 +285,11 @@ class SeguimientoProceso
             ]);
 
             foreach ($filas as $fila) {
-                $registro->actuados()->create(['caso_id' => $caso->id, ...self::datosActuado($fila)]);
+                $registro->actuados()->create([
+                    'caso_id' => $caso->id,
+                    'instancia' => $data['instancia'] ?? null,
+                    ...self::datosActuado($fila),
+                ]);
             }
 
             return $registro;
@@ -259,43 +300,55 @@ class SeguimientoProceso
     {
         return DB::transaction(function () use ($caso, $data) {
             $filas = array_values(array_filter($data['actuados'] ?? [], fn ($f) => filled($f['tipo'] ?? null)));
-            $pendientesAntes = $caso->actuados()->pendientes()->pluck('id');
-            $idsEnInforme = collect($filas)->pluck('id')->filter()->map(fn ($id) => (int) $id);
 
-            $informe = $caso->seguimientos()->create(self::datosRegistro($caso, $data, 'informe'));
-
-            // Filas quitadas del informe: esos actuados se eliminan.
-            $caso->actuados()->whereIn('id', $pendientesAntes->diff($idsEnInforme))->delete();
-
-            $concluidos = [];
+            $informe = $caso->seguimientos()->create([
+                ...self::datosRegistro($caso, $data, 'informe'),
+                'instancia' => null,
+            ]);
 
             foreach ($filas as $fila) {
-                $concluido = (bool) ($fila['concluido'] ?? false);
-                $valores = [
+                $pendiente = (bool) ($fila['pendiente'] ?? false);
+                $origen = filled($fila['origen_id'] ?? null) ? $caso->actuados()->solicitados()->find($fila['origen_id']) : null;
+
+                // Realizado sin haber estado solicitado: se crea también su solicitado.
+                $origen ??= $caso->actuados()->create([
+                    'seguimiento_id' => $informe->id,
+                    'instancia' => EtapasProceso::instanciaVigente($caso) ?? 'Otros',
                     ...self::datosActuado($fila),
-                    'concluido' => $concluido,
-                    'concluido_at' => $concluido ? now() : null,
-                    'informe_id' => $concluido ? $informe->id : null,
-                ];
+                    'alarma' => false,
+                ]);
 
-                $actuado = filled($fila['id'] ?? null) ? $caso->actuados()->find($fila['id']) : null;
+                $caso->actuados()->create([
+                    ...self::datosActuado($fila),
+                    'seguimiento_id' => $informe->id,
+                    'origen_id' => $origen->id,
+                    'instancia' => $origen->instancia,
+                    'pendiente' => $pendiente,
+                    'concluido' => ! $pendiente,
+                    'concluido_at' => $pendiente ? null : now(),
+                ]);
 
-                if ($actuado) {
-                    $actuado->update($valores);
-                } else {
-                    // Agregado en el informe: queda ligado a este registro.
-                    $caso->actuados()->create([...$valores, 'seguimiento_id' => $informe->id]);
-                }
-
-                if ($concluido) {
-                    $concluidos[] = $fila;
-                }
+                $origen->update([
+                    'concluido' => ! $pendiente,
+                    'concluido_at' => $pendiente ? null : now(),
+                    'informe_id' => $pendiente ? null : $informe->id,
+                ]);
             }
 
-            $informe->update(['observaciones' => self::resumen('Actuados realizados:', $concluidos)
-                .(count($concluidos) < count($filas) ? "\nPendientes: ".(count($filas) - count($concluidos)) : '')]);
+            $informe->update(['observaciones' => self::resumen('Actuados realizados:', $filas)]);
 
             return $informe;
         });
+    }
+
+    /**
+     * Requerimiento pendiente con su último informe, para la ficha
+     * "Requerimientos pendientes" y la lista "Ver actuados a realizar".
+     */
+    public static function textoUltimoInforme(ActuadoCaso $solicitado): ?string
+    {
+        $ultimo = $solicitado->relationLoaded('informes') ? $solicitado->informes->last() : $solicitado->informes()->get()->last();
+
+        return $ultimo ? ($ultimo->fecha?->format('d/m/Y') ?? '').' · '.$ultimo->detalle : null;
     }
 }

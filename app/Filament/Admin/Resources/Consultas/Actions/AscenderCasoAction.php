@@ -124,8 +124,7 @@ class AscenderCasoAction
             // Marca compartida con el botón de guardar (más abajo): la
             // navegación con Enter hace clic en el que esté visible —
             // "Siguiente" en los pasos 1 a 3 y Guardar en el 4.
-            ->modifyWizardUsing(fn (Wizard $wizard): Wizard => $wizard
-                ->nextAction(fn (Action $action): Action => $action->extraAttributes(['data-enter-submit' => 'true'])))
+            ->modifyWizardUsing(fn (Wizard $wizard): Wizard => ClienteCasoWizard::configurarWizardModal($wizard))
             ->modalCancelAction(false)
             ->modalSubmitActionLabel('Guardar')
             ->modalSubmitAction(fn (Action $action): Action => $action->extraAttributes(['data-enter-submit' => 'true']))

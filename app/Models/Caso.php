@@ -328,8 +328,15 @@ class Caso extends Model
     }
 
     /** Actuados del seguimiento del proceso (ver ActuadoCaso). */
+    /** Actuados del seguimiento (solicitados e informes, ver ActuadoCaso). */
     public function actuados(): HasMany
     {
         return $this->hasMany(ActuadoCaso::class);
+    }
+
+    /** Gastos judiciales del caso (caja chica y gastos, ver GastoJudicial). */
+    public function gastos(): HasMany
+    {
+        return $this->hasMany(GastoJudicial::class);
     }
 }

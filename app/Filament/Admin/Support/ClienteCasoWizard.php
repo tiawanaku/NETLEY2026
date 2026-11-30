@@ -87,6 +87,19 @@ class ClienteCasoWizard
      *
      * @return array<int, Step>
      */
+    /**
+     * Asistente dentro de un modal (Cliente ejecutivo desde Consultas /
+     * Agendados, Nuevo proceso): Enter avanza con "Siguiente" y, si el
+     * modal se vuelve a dibujar después de "Imprimir recibo", sigue en el
+     * paso 4 (con los pasos 1 a 3 ya guardados) en vez de volver al 1.
+     */
+    public static function configurarWizardModal(Wizard $wizard): Wizard
+    {
+        return $wizard
+            ->startOnStep(fn (Get $get): int => filled($get(self::GUARDADO)) ? 4 : 1)
+            ->nextAction(fn (Action $action): Action => $action->extraAttributes(['data-enter-submit' => 'true']));
+    }
+
     public static function steps(?Closure $guardarPasos = null): array
     {
         $bloqueado = fn (Get $get): bool => filled($get(self::GUARDADO));
@@ -246,6 +259,12 @@ class ClienteCasoWizard
                 // Centrado (lo normal en confirmaciones) Filament pone "No"
                 // primero; así "Sí" va primero.
                 ->modalFooterActionsAlignment(Alignment::Start)
+                // Valida antes de preguntar: si falta algo (ej. forma de
+                // pago), la confirmación no se abre y el error queda a la
+                // vista en el paso 3, en vez de quedar tapado por el Sí/No.
+                ->mountUsing(function (Component $component): void {
+                    $component->getRootContainer()->validate();
+                })
                 ->action(function (Component $component, Set $set) use ($guardarPasos) {
                     $wizard = $component;
 

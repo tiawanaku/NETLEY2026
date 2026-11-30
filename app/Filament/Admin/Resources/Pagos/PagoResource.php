@@ -31,20 +31,13 @@ class PagoResource extends Resource
     }
 
     /**
-     * Grupo "Pagos" del menú (simple y completo): "Resumen de pagos"
-     * (historial de pagos). "Nuevo pago" es su propia página (Pages\NuevoPago):
-     * se cobra desde el plan de pagos del cliente, no con un formulario suelto.
+     * Fuera del menú: el grupo Pagos ahora es Registrar pagos, Ver pagos y
+     * Ver pagos anulados. Este resumen por gestión, mes y abogado se abre
+     * desde Ver pagos (botón "Resumen por gestión, mes y abogado").
      */
-    public static function getNavigationItems(): array
+    public static function shouldRegisterNavigation(): bool
     {
-        return [
-            NavigationItem::make('Resumen de pagos')
-                ->group(static::getNavigationGroup())
-                ->icon('heroicon-o-banknotes')
-                ->sort(static::getNavigationSort() + 1)
-                ->isActiveWhen(fn (): bool => request()->routeIs(static::getRouteBaseName().'.index'))
-                ->url(static::getUrl('index')),
-        ];
+        return false;
     }
 
     /** Registros financieros inmutables una vez emitido el recibo: no hay página de edición. */

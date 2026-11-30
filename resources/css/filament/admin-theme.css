@@ -825,3 +825,55 @@
 .dark .netley-lseg-hecho td { background: rgb(22 163 74 / .08); }
 .netley-lseg-vacio { padding: 2.5rem; text-align: center; color: rgb(107 114 128); margin: 0; }
 .netley-lseg-nota { margin: 0; font-size: .8rem; color: rgb(107 114 128); }
+
+/* ---- Seguimiento del proceso v2: fichas con clic y bloques Solicitado / Informe ---- */
+.netley-seg-tarjeta--clic { cursor: pointer; text-align: left; text-decoration: none; font: inherit; transition: box-shadow .15s, transform .15s; }
+.netley-seg-tarjeta--clic:hover { box-shadow: 0 2px 8px rgb(0 0 0 / .12); transform: translateY(-1px); }
+.netley-seg-bloques { margin-top: 1.25rem; }
+.netley-seg-instancia { font-weight: 700; font-size: .9rem; letter-spacing: .02em; margin-bottom: .4rem; color: rgb(35 63 148); }
+.dark .netley-seg-instancia { color: rgb(165 185 240); }
+.netley-seg-vacio { font-size: .85rem; color: rgb(107 114 128); }
+.netley-seg-tabla-wrap { overflow-x: auto; }
+.netley-seg-tabla { width: 100%; min-width: 52rem; border-collapse: separate; border-spacing: 0 .45rem; font-size: .83rem; table-layout: fixed; }
+.netley-seg-tabla thead th { text-align: left; font-weight: 600; color: rgb(75 85 99); padding: 0 .5rem; white-space: nowrap; }
+.netley-seg-tabla td, .netley-seg-tabla tbody th { padding: .3rem .5rem; vertical-align: top; word-wrap: break-word; }
+.netley-seg-tabla tbody th { text-align: left; font-weight: 600; white-space: nowrap; }
+.netley-seg-tabla .netley-c { text-align: center; }
+.netley-seg-bloque tr td, .netley-seg-bloque tr th { background: rgb(255 255 255); border-top: 1px solid rgb(147 170 230); border-bottom: 0; }
+.netley-seg-bloque tr + tr td, .netley-seg-bloque tr + tr th { border-top: 1px dashed rgb(229 231 235); }
+.netley-seg-bloque tr:last-child td, .netley-seg-bloque tr:last-child th { border-bottom: 1px solid rgb(147 170 230); }
+.netley-seg-bloque tr > :first-child { border-left: 1px solid rgb(147 170 230); border-radius: .4rem 0 0 .4rem; }
+.netley-seg-bloque tr > :last-child { border-right: 1px solid rgb(147 170 230); }
+.netley-seg-bloque.is-pendiente tr > :first-child { box-shadow: inset 3px 0 0 rgb(217 119 6); }
+.netley-seg-bloque.is-vencido tr > :first-child { box-shadow: inset 3px 0 0 rgb(220 38 38); }
+.netley-seg-informe td, .netley-seg-informe th { color: rgb(55 65 81); }
+.netley-seg-sin-informe td { color: rgb(156 163 175); font-style: italic; }
+.netley-seg-instancia-nombre { display: block; font-size: .75rem; color: rgb(107 114 128); }
+.netley-seg-fila-vencida td { color: rgb(185 28 28); }
+.netley-seg-tabla > tbody:not(.netley-seg-bloque) td { border-bottom: 1px solid rgb(229 231 235); }
+.netley-punto { display: inline-block; width: .8rem; height: .8rem; border-radius: 999px; border: 1.5px solid rgb(107 114 128); vertical-align: middle; }
+.netley-punto--pendiente.is-on { background: rgb(37 99 235); border-color: rgb(37 99 235); }
+.netley-punto--alarma.is-on { background: rgb(220 38 38); border-color: rgb(220 38 38); }
+.netley-seg-borrar { color: rgb(220 38 38); font-weight: 700; padding: 0 .3rem; border-radius: .3rem; }
+.netley-seg-borrar:hover { background: rgb(254 226 226); }
+.dark .netley-seg-tabla thead th { color: rgb(156 163 175); }
+.dark .netley-seg-bloque tr td, .dark .netley-seg-bloque tr th { background: rgb(255 255 255 / .03); border-color: rgb(96 125 220 / .5); }
+.dark .netley-seg-bloque tr + tr td, .dark .netley-seg-bloque tr + tr th { border-top-color: rgb(255 255 255 / .08); }
+.dark .netley-seg-informe td, .dark .netley-seg-informe th { color: rgb(209 213 219); }
+.dark .netley-punto { border-color: rgb(156 163 175); }
+.dark .netley-seg-borrar:hover { background: rgb(239 68 68 / .15); }
+.netley-var-filtro { display: inline-flex; align-items: center; gap: .5rem; font-size: .85rem; }
+.netley-var-limpiar { font-size: .8rem; color: rgb(37 99 235); text-decoration: underline; }
+/* ---- Pagos › Ver pagos: Resumen de pago ---- */
+.netley-rp { background: #fff; border: 1px solid rgb(229 231 235); border-radius: .75rem; padding: 1.1rem 1.25rem; }
+.dark .netley-rp { background: rgb(255 255 255 / .03); border-color: rgb(255 255 255 / .1); }
+.netley-rp-titulo { font-weight: 700; font-size: .95rem; margin-bottom: .6rem; }
+.netley-rp-titulo span { font-weight: 400; color: rgb(107 114 128); font-size: .85rem; margin-left: .4rem; }
+.netley-rp-sub { font-weight: 700; font-size: .85rem; margin: 1rem 0 .4rem; }
+.netley-rp-datos, .netley-rp-montos { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1.5rem; font-size: .875rem; }
+.netley-rp-datos dt { color: rgb(75 85 99); }
+.netley-rp-montos dt { color: rgb(107 114 128); }
+.dark .netley-rp-datos dt, .dark .netley-rp-montos dt { color: rgb(156 163 175); }
+.netley-fila-clic { cursor: pointer; }
+.netley-fila-clic:hover td { background: rgb(243 244 246); }
+.dark .netley-fila-clic:hover td { background: rgb(255 255 255 / .05); }

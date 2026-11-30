@@ -46,7 +46,8 @@
                             <th>Detalle</th>
                             <th style="width:90px;">Fecha / hora</th>
                             <th style="width:40px;">Alarma</th>
-                            @if ($modo === 'informe')<th style="width:60px;">Concluido</th>@endif
+                            <th style="width:90px;">Responsable</th>
+                            @if ($modo === 'informe')<th style="width:70px;">Estado</th>@endif
                         </tr>
                     </thead>
                     <tbody>
@@ -57,7 +58,8 @@
                                 <td>{{ $a->detalle }}</td>
                                 <td>{{ $a->cuando ?? '—' }}</td>
                                 <td>{{ $a->alarma ? 'Sí' : '' }}</td>
-                                @if ($modo === 'informe')<td class="{{ $a->concluido ? 'hecho' : '' }}">{{ $a->concluido ? 'Sí' : 'No' }}</td>@endif
+                                <td>{{ $a->personal?->nombre_completo }}</td>
+                                @if ($modo === 'informe')<td class="{{ $a->esInforme() && ! $a->pendiente ? 'hecho' : '' }}">{{ $a->esInforme() ? ($a->pendiente ? 'Pendiente' : 'Realizado') : 'Falta informe' }}</td>@endif
                             </tr>
                         @endforeach
                     </tbody>

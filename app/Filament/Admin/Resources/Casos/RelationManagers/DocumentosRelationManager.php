@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Resources\Casos\RelationManagers;
 
 use App\Enums\TipoDocumento;
 use App\Filament\Admin\Support\AdjuntarDocumentosClip;
+use App\Filament\Admin\Support\FojasDocumento;
 use App\Models\DocumentoCliente;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
@@ -57,6 +58,13 @@ class DocumentosRelationManager extends RelationManager
                         $record->subido_por_cliente ? 'Subido por el cliente' : null,
                     ])->filter()->implode(' · ') ?: null)
                     ->searchable(),
+                // Numeración de fojas: cuaderno y fojas que abarca (ver FojasDocumento).
+                TextColumn::make('fojas_desde')
+                    ->label('Fs.')
+                    ->state(fn (DocumentoCliente $record): ?string => $record->fojas_texto)
+                    ->description(fn (DocumentoCliente $record): ?string => DocumentoCliente::LISTAS_FOJAS[$record->fojas_lista] ?? null)
+                    ->placeholder('—')
+                    ->sortable(query: fn ($query, string $direction) => $query->orderBy('fojas_lista')->orderBy('fojas_desde', $direction)),
                 TextColumn::make('ruta')
                     ->label('Documento')
                     ->formatStateUsing(fn (?string $state) => $state ? basename($state) : '—')
@@ -109,8 +117,15 @@ class DocumentosRelationManager extends RelationManager
                     ->modalWidth('3xl')
                     ->modalSubmitActionLabel('Guardar')
                     ->modalCancelActionLabel('Cancelar')
-                    ->fillForm(fn (DocumentoCliente $record): array => ['descripcion' => $record->descripcion, 'visible_cliente' => $record->visible_cliente])
-                    ->schema([
+                    ->fillForm(fn (DocumentoCliente $record): array => [
+                        'descripcion' => $record->descripcion,
+                        'visible_cliente' => $record->visible_cliente,
+                        'en_fojas' => filled($record->fojas_lista),
+                        'fojas_lista' => $record->fojas_lista,
+                        'fojas_desde' => $record->fojas_desde,
+                        'fojas_hasta' => $record->fojas_hasta,
+                    ])
+                    ->schema(fn (): array => [
                         // Descripción y, a su lado, "Visible para: Netley / Cliente".
                         Grid::make(2)
                             ->extraAttributes(['class' => 'netley-editar-documento-fila'])
@@ -122,9 +137,17 @@ class DocumentosRelationManager extends RelationManager
                                     ->extraInputAttributes(['data-enter-nav' => 'true']),
                                 Group::make(self::casillerosVisibilidad())->columns(['default' => 3])->extraAttributes(['class' => 'netley-documento-visibilidad']),
                             ]),
+                        FojasDocumento::campos($this->getOwnerRecord()->getKey()),
                     ])
-                    ->action(function (DocumentoCliente $record, array $data): void {
-                        $record->update(['descripcion' => $data['descripcion'], 'visible_cliente' => (bool) ($data['visible_cliente'] ?? false)]);
+                    ->action(function (DocumentoCliente $record, array $data, Action $action): void {
+                        $fojas = FojasDocumento::datos($data);
+
+                        if ($fojas['fojas_lista'] && ($error = FojasDocumento::validar($record->caso_id, [$fojas], exceptoId: $record->id))) {
+                            Notification::make()->title('Revisa las fojas')->body($error)->danger()->send();
+                            $action->halt();
+                        }
+
+                        $record->update(['descripcion' => $data['descripcion'], 'visible_cliente' => (bool) ($data['visible_cliente'] ?? false), ...$fojas]);
 
                         Notification::make()->title('Documento actualizado')->success()->send();
                     }),
@@ -221,6 +244,8 @@ class DocumentosRelationManager extends RelationManager
                         Group::make(self::casillerosVisibilidad())
                             ->columns(['default' => 3])
                             ->extraAttributes(['class' => 'netley-documento-visibilidad']),
+                        // Fs. y Lista (Ministerio Público / Juzgado), ver FojasDocumento.
+                        FojasDocumento::campos($this->getOwnerRecord()->getKey()),
                     ])
                     ->columns(2)
                     ->addable(false)
@@ -231,20 +256,30 @@ class DocumentosRelationManager extends RelationManager
                     ->columnSpanFull(),
                 AdjuntarDocumentosClip::make('documentos', 'documentos-clientes'),
             ])
-            ->action(function (array $data): void {
+            ->action(function (array $data, Action $action): void {
                 $caso = $this->getOwnerRecord();
+                $documentos = array_values(array_filter($data['documentos'] ?? [], fn ($d) => filled($d['ruta'] ?? null)));
 
-                foreach ($data['documentos'] ?? [] as $documento) {
-                    if (blank($documento['ruta'] ?? null)) {
-                        continue;
-                    }
+                // Fojas: sin saltos ni repetidas en cada cuaderno (todo el lote junto).
+                $conFojas = collect($documentos)
+                    ->map(fn ($d) => [...FojasDocumento::datos($d), 'nombre' => $d['descripcion'] ?? AdjuntarDocumentosClip::nombreArchivo($d['ruta'])])
+                    ->filter(fn ($d) => filled($d['fojas_lista']))
+                    ->values()
+                    ->all();
 
+                if ($conFojas && ($error = FojasDocumento::validar($caso->getKey(), $conFojas))) {
+                    Notification::make()->title('Revisa las fojas')->body($error)->danger()->persistent()->send();
+                    $action->halt();
+                }
+
+                foreach ($documentos as $documento) {
                     $caso->documentos()->create([
                         'cliente_id' => $caso->cliente_id,
                         'ruta' => $documento['ruta'],
                         'descripcion' => $documento['descripcion'] ?? null,
                         'visible_cliente' => (bool) ($documento['visible_cliente'] ?? false),
                         'fecha_origen' => now(),
+                        ...FojasDocumento::datos($documento),
                     ]);
                 }
 

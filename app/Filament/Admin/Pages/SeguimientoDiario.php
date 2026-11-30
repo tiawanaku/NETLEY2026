@@ -9,7 +9,7 @@ use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 
 /**
- * Seguimiento › Seguimiento diario: los casos vigentes con sus actuados a
+ * Seguimiento › Registrar actuados: los casos vigentes con sus actuados a
  * realizar. "Ver" abre Datos judiciales del caso con "Registrar
  * seguimiento" ya abierto; al guardar se vuelve aquí para el próximo cliente.
  */
@@ -20,18 +20,18 @@ class SeguimientoDiario extends Page
 
     protected function migas(): array
     {
-        return [['Seguimiento'], ['Seguimiento diario']];
+        return [['Seguimiento'], ['Registrar actuados']];
     }
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentCheck;
 
-    protected static ?string $navigationLabel = 'Seguimiento diario';
+    protected static ?string $navigationLabel = 'Registrar actuados';
 
-    // Grupo propio "Seguimiento", después de Pagos y antes de Agenda (50),
-    // junto a "Informe seguimiento diario" (InformeSeguimientoDiario).
+    // Grupo propio "Seguimiento", después de Cliente ejecutivo y antes de Pagos,
+    // junto a "Ver actuados a realizar" y "Registrar actuados realizados".
     protected static \UnitEnum|string|null $navigationGroup = 'Seguimiento';
 
-    protected static ?int $navigationSort = 45;
+    protected static ?int $navigationSort = 37;
 
     protected static ?string $slug = 'seguimiento-diario';
 
@@ -44,7 +44,7 @@ class SeguimientoDiario extends Page
 
     public function getTitle(): string
     {
-        return 'Seguimiento diario';
+        return 'Registrar actuados';
     }
 
     public function modo(): string
@@ -59,7 +59,7 @@ class SeguimientoDiario extends Page
                 ->label('Imprimir actuados a realizar')
                 ->icon('heroicon-o-printer')
                 ->color('gray')
-                ->action(fn () => $this->imprimir('Seguimiento diario')),
+                ->action(fn () => $this->imprimir('Actuados a realizar')),
         ];
     }
 }

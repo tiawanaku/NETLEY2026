@@ -30,11 +30,11 @@ class RecibosAnulados extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedReceiptRefund;
 
-    protected static ?string $navigationLabel = 'Recibos anulados';
+    protected static ?string $navigationLabel = 'Ver pagos anulados';
 
     protected static \UnitEnum|string|null $navigationGroup = 'Pagos';
 
-    protected static ?int $navigationSort = 42; // Pagos: Nuevo pago (40), Resumen de pagos (41), Recibos anulados.
+    protected static ?int $navigationSort = 42; // Pagos: Registrar pagos (40), Ver pagos (41), Ver pagos anulados.
 
     protected static ?string $slug = 'pagos/recibos-anulados';
 
@@ -45,12 +45,12 @@ class RecibosAnulados extends Page implements HasTable
 
     public function getTitle(): string
     {
-        return 'Recibos anulados';
+        return 'Ver pagos anulados';
     }
 
     protected function migas(): array
     {
-        return [['Pagos'], ['Recibos anulados']];
+        return [['Pagos'], ['Ver pagos anulados']];
     }
 
     public function content(Schema $schema): Schema
@@ -72,6 +72,7 @@ class RecibosAnulados extends Page implements HasTable
                     ->color('danger')
                     ->searchable(),
                 TextColumn::make('fecha_pago')->label('Fecha del pago')->date('d/m/Y')->sortable(),
+                TextColumn::make('caso.cliente_id')->label('ID cliente')->placeholder('—')->sortable(),
                 TextColumn::make('caso.cliente.nombre_completo')->label('Cliente')->placeholder('—'),
                 TextColumn::make('caso_id')
                     ->label('Caso')

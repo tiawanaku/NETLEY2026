@@ -5,38 +5,42 @@ namespace App\Filament\Admin\Resources\Casos\RelationManagers;
 use App\Enums\Especialidad;
 use App\Filament\Admin\Pages\InformeSeguimientoDiario;
 use App\Filament\Admin\Pages\SeguimientoDiario;
-use App\Filament\Admin\Support\DatosInstancia;
 use App\Filament\Admin\Support\EtapasProceso;
 use App\Filament\Admin\Support\SeguimientoProceso;
 use App\Models\ActuadoCaso;
 use App\Models\Caso;
-use App\Models\SeguimientoCaso;
+use App\Models\DocumentoCliente;
 use Filament\Actions\Action;
-use Filament\Actions\DeleteAction;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\Width;
-use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\HtmlString;
 
 /**
  * Seguimiento del proceso (ver Support\SeguimientoProceso): "Registrar
- * seguimiento" planifica los actuados a realizar y "Registrar actuados
- * realizados" (Informe) los concluye. Arriba, la barra de etapas y las
- * fichas Informes pendientes / Fs. Ministerio Público / Fs. Juzgado / Alarma.
+ * actuados" planifica los actuados a realizar y "Registrar actuados
+ * realizados" deja el informe de cada uno. Arriba, la barra de etapas y las
+ * fichas Fs. Juzgado / Fs. Fiscalía / Requerimientos pendientes / Alarma;
+ * debajo, los actuados por instancia (Juzgado / Fiscalía / Otros), cada
+ * solicitado con sus informes.
  *
- * Desde Seguimiento › Seguimiento diario / Informe seguimiento diario se
- * llega con el formulario ya abierto (argumento "volver"): al guardar, se
- * vuelve a esa lista para seguir con el próximo cliente.
+ * Todo se dibuja en el encabezado de la tabla
+ * (casos/seguimiento-resumen.blade.php); la tabla en sí queda vacía.
+ *
+ * Desde Seguimiento › Registrar actuados / Registrar actuados realizados
+ * se llega con el formulario ya abierto (argumento "volver"): al guardar,
+ * se vuelve a esa lista para seguir con el próximo cliente.
  */
 class SeguimientosRelationManager extends RelationManager
 {
-    protected static string $relationship = 'seguimientos';
+    protected static string $relationship = 'actuados';
 
     protected static ?string $title = 'Seguimiento del proceso';
 
-    protected static ?string $modelLabel = 'seguimiento';
+    protected static ?string $modelLabel = 'actuado';
 
     protected function caso(): Caso
     {
@@ -57,61 +61,31 @@ class SeguimientosRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
-            ->recordTitleAttribute('etapa_proceso')
-            ->header(function () {
-                $caso = $this->caso();
-
-                return view('filament.admin.casos.seguimiento-resumen', [
-                    'acciones' => array_filter($this->getTable()->getHeaderActions(), fn ($a) => $a->isVisible()),
-                    'etapas' => EtapasProceso::de($caso),
-                    'ultimo' => SeguimientoProceso::ultimo($caso),
-                    // Actuados no concluidos, el más próximo primero:
-                    // fichas "Informes pendientes" y "Alarma".
-                    'pendientes' => $caso->actuados()->pendientes()
-                        ->orderByRaw('fecha is null')->orderBy('fecha')->orderBy('hora')->orderBy('id')->get(),
-                    'esPenal' => $caso->especialidad === Especialidad::Penal,
-                    'fiscalia' => DatosInstancia::fiscalia($caso),
-                    'juzgado' => DatosInstancia::juzgado($caso),
-                ]);
-            })
-            ->modifyQueryUsing(fn ($query) => $query->with(['personal', 'actuados', 'actuadosConcluidos']))
-            ->columns([
-                TextColumn::make('fecha_seguimiento')->label('Fecha')->date('d/m/Y')->sortable(),
-                TextColumn::make('tipo_registro')
-                    ->label('Registro')
-                    ->badge()
-                    ->formatStateUsing(fn (?string $state) => $state === 'informe' ? 'Actuados realizados' : 'Seguimiento')
-                    ->color(fn (?string $state) => $state === 'informe' ? 'success' : 'info'),
-                TextColumn::make('etapa_proceso')->label('Etapa')->wrap()->placeholder('—')
-                    ->description(fn (SeguimientoCaso $r) => $r->instancia),
-                TextColumn::make('abogado_nombre')->label('Abogada / procuradora')->placeholder('—'),
-                TextColumn::make('observaciones')
-                    ->label('Actuados')
-                    ->wrap()
-                    ->formatStateUsing(fn (SeguimientoCaso $r) => self::actuadosHtml($r)),
-            ])
-            ->defaultSort(fn ($query) => $query->orderByDesc('fecha_seguimiento')->orderByDesc('id'))
-            ->emptyStateHeading('Sin seguimientos todavía')
-            ->emptyStateDescription('Usa "Registrar seguimiento" para anotar los actuados a realizar, y "Registrar actuados realizados" para marcar lo que se concluyó.')
+            ->header(fn (): View => view('filament.admin.casos.seguimiento-resumen', $this->datosVista()))
+            // Los bloques se dibujan en el encabezado; la tabla no lista filas.
+            ->modifyQueryUsing(fn ($query) => $query->whereRaw('1 = 0'))
+            ->paginated(false)
+            ->emptyState(new HtmlString(''))
+            ->columns([])
             ->headerActions([
                 Action::make('registrarSeguimiento')
-                    ->label('Registrar seguimiento')
+                    ->label('Registrar actuados')
                     ->icon('heroicon-o-plus')
-                    ->modalHeading('Registrar seguimiento diario')
-                    ->modalWidth(Width::SixExtraLarge)
+                    ->modalHeading('Registrar actuados')
+                    ->modalWidth(Width::SevenExtraLarge)
                     ->schema(fn () => SeguimientoProceso::formularioSeguimiento($this->caso()))
                     ->modalSubmitActionLabel('Guardar')
                     ->modalCancelActionLabel('Cancelar')
                     ->action(function (array $data, array $arguments): void {
                         SeguimientoProceso::guardarSeguimiento($this->caso(), $data);
-                        Notification::make()->title('Seguimiento registrado')->success()->send();
+                        Notification::make()->title('Actuados registrados')->success()->send();
                         $this->volver($arguments);
                     }),
                 Action::make('registrarInforme')
                     ->label('Registrar actuados realizados')
                     ->icon('heroicon-o-check-badge')
                     ->color('success')
-                    ->modalHeading('Informe del proceso: registrar actuados realizados')
+                    ->modalHeading('Registrar actuados realizados')
                     ->modalWidth(Width::SevenExtraLarge)
                     ->schema(fn () => SeguimientoProceso::formularioInforme($this->caso()))
                     ->fillForm(fn () => SeguimientoProceso::datosInforme($this->caso()))
@@ -119,42 +93,87 @@ class SeguimientosRelationManager extends RelationManager
                     ->modalCancelActionLabel('Cancelar')
                     ->action(function (array $data, array $arguments): void {
                         SeguimientoProceso::guardarInforme($this->caso(), $data);
-                        Notification::make()->title('Informe registrado')->success()->send();
+                        Notification::make()->title('Actuados realizados registrados')->success()->send();
                         $this->volver($arguments);
-                    }),
-            ])
-            ->modifyUngroupedRecordActionsUsing(fn ($action) => $action->button())
-            ->recordActions([
-                DeleteAction::make()
-                    ->modalDescription('Se borra este registro y los actuados que planificó. Los actuados concluidos en un informe vuelven a quedar pendientes si se borra ese informe.')
-                    ->visible(fn () => auth()->user()?->puede('eliminar'))
-                    ->before(function (SeguimientoCaso $record): void {
-                        // Borrar un informe: lo que concluyó vuelve a quedar pendiente.
-                        $record->actuadosConcluidos()->update(['concluido' => false, 'concluido_at' => null, 'informe_id' => null]);
                     }),
             ]);
     }
 
-    /** Lista de actuados de un registro: planificados, o concluidos (informe). */
-    protected static function actuadosHtml(SeguimientoCaso $r): HtmlString
+    /** Datos del encabezado: etapas, fichas y bloques por instancia. */
+    protected function datosVista(): array
     {
-        $lista = $r->esInforme()
-            ? $r->actuadosConcluidos->merge($r->actuados)->unique('id')
-            : $r->actuados;
+        $caso = $this->caso();
 
-        if ($lista->isEmpty()) {
-            return new HtmlString(nl2br(e($r->observaciones ?? '—')));
-        }
+        $solicitados = $caso->actuados()->solicitados()
+            ->with(['personal', 'informes.personal'])
+            ->orderByDesc('fecha')->orderByDesc('hora')->orderByDesc('id')
+            ->get();
 
-        return new HtmlString('<ul class="netley-actuados">'.$lista->map(function (ActuadoCaso $a) use ($r) {
-            $hecho = $r->esInforme() ? (int) $a->informe_id === $r->id : $a->concluido;
+        $pendientes = $solicitados->where('concluido', false)
+            ->sortBy(fn (ActuadoCaso $a) => [$a->fecha === null ? 1 : 0, $a->fecha?->timestamp ?? 0, $a->hora ?? '', $a->id])
+            ->values();
 
-            return '<li class="'.($hecho ? 'netley-actuado--hecho' : ($a->vencido ? 'netley-actuado--vencido' : '')).'">'
-                .'<span class="netley-actuado-marca">'.($hecho ? '✓' : '•').'</span> '
-                .'<strong>'.e($a->tipo).'</strong>'
-                .($a->detalle ? ' — '.e($a->detalle) : '')
-                .($a->cuando ? ' <span class="netley-actuado-cuando">'.e($a->cuando).($a->alarma ? ' 🔔' : '').'</span>' : ($a->alarma ? ' 🔔' : ''))
-                .'</li>';
-        })->join('').'</ul>');
+        $alarmas = $caso->actuados()->alarmasActivas()->with('origen')
+            ->orderByRaw('fecha is null')->orderBy('fecha')->orderBy('hora')->orderBy('id')
+            ->get();
+
+        return [
+            'acciones' => array_filter($this->getTable()->getHeaderActions(), fn ($a) => $a->isVisible()),
+            'etapas' => EtapasProceso::de($caso),
+            'ultimo' => SeguimientoProceso::ultimo($caso),
+            'pendientes' => $pendientes,
+            'alarmas' => $alarmas,
+            'bloques' => collect(ActuadoCaso::INSTANCIAS)->map(fn ($etiqueta, $tipo) => $solicitados->where('instancia_tipo', $tipo)->values()),
+            'esPenal' => $caso->especialidad === Especialidad::Penal,
+            'fsJuzgado' => DocumentoCliente::ultimoDeFojas($caso->id, 'juzgado'),
+            'fsFiscalia' => DocumentoCliente::ultimoDeFojas($caso->id, 'ministerio_publico'),
+            'puedeEliminar' => (bool) auth()->user()?->puede('eliminar'),
+        ];
+    }
+
+    /** Ficha "Requerimientos pendientes": la lista con su último informe. */
+    public function verPendientesAction(): Action
+    {
+        return Action::make('verPendientes')
+            ->modalHeading('Requerimientos pendientes')
+            ->modalWidth(Width::FourExtraLarge)
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Cerrar')
+            ->modalContent(fn (): View => view('filament.admin.casos.lista-actuados', [
+                'actuados' => $this->datosVista()['pendientes'],
+                'vacio' => 'No hay requerimientos pendientes.',
+            ]));
+    }
+
+    /** Ficha "Alarma": los actuados con alarma activa. */
+    public function verAlarmasAction(): Action
+    {
+        return Action::make('verAlarmas')
+            ->modalHeading('Alarmas')
+            ->modalWidth(Width::FourExtraLarge)
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Cerrar')
+            ->modalContent(fn (): View => view('filament.admin.casos.lista-actuados', [
+                'actuados' => $this->datosVista()['alarmas'],
+                'vacio' => 'No hay alarmas activas.',
+            ]));
+    }
+
+    /** Elimina un actuado solicitado con sus informes. */
+    public function eliminarActuadoAction(): Action
+    {
+        return Action::make('eliminarActuado')
+            ->requiresConfirmation()
+            ->modalHeading('¿Eliminar este actuado?')
+            ->modalDescription('Se borra el actuado solicitado junto con sus informes.')
+            ->modalSubmitActionLabel('Eliminar')
+            ->modalCancelActionLabel('Cancelar')
+            ->modalFooterActionsAlignment(Alignment::Start)
+            ->color('danger')
+            ->visible(fn () => auth()->user()?->puede('eliminar'))
+            ->action(function (array $arguments): void {
+                $this->caso()->actuados()->solicitados()->whereKey($arguments['actuado'] ?? 0)->first()?->delete();
+                Notification::make()->title('Actuado eliminado')->success()->send();
+            });
     }
 }

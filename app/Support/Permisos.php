@@ -26,6 +26,7 @@ class Permisos
             'seguimiento_diario' => 'Seguimiento diario',
             'cambiar_etapa' => 'Cambiar la etapa del proceso (procuradoras)',
             'pagos' => 'Pagos',
+            'gastos_judiciales' => 'Gastos judiciales',
             'agenda' => 'Agenda / Citas',
             'llamadas' => 'Llamadas',
             'talleres' => 'Talleres',

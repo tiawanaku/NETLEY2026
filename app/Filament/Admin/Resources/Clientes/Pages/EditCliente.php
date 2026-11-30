@@ -163,8 +163,7 @@ class EditCliente extends EditRecord
 
                 return ClienteCasoWizard::crearParaCliente($cliente, $data)['caso'];
             }))
-            ->modifyWizardUsing(fn (Wizard $wizard): Wizard => $wizard
-                ->nextAction(fn (Action $action): Action => $action->extraAttributes(['data-enter-submit' => 'true'])))
+            ->modifyWizardUsing(fn (Wizard $wizard): Wizard => ClienteCasoWizard::configurarWizardModal($wizard))
             ->modalCancelAction(false)
             ->modalSubmitActionLabel('Guardar')
             ->modalSubmitAction(fn (Action $action): Action => $action->extraAttributes(['data-enter-submit' => 'true']))

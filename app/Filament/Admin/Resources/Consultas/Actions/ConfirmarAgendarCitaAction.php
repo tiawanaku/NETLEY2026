@@ -88,12 +88,9 @@ class ConfirmarAgendarCitaAction
 
                 Notification::make()->title('Cita agendada')->success()->send();
 
-                // Al reagendar (cita anterior en 'copiarDeCitaId') vuelve a
-                // "Agendados", donde queda la consulta con su cita nueva; al
-                // agendar una consulta nueva, a "Nuevas consultas" para
-                // seguir con la siguiente pendiente.
-                $pestana = filled($arguments['copiarDeCitaId'] ?? null) ? 'agendados' : 'nuevas';
-                $livewire->redirect(ConsultaResource::getUrl('index').'?tab='.$pestana);
+                // Agendar (o reagendar) siempre lleva a "Agendados", donde
+                // queda la consulta con su cita.
+                $livewire->redirect(ConsultaResource::getUrl('index').'?tab=agendados');
             });
     }
 }

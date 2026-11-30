@@ -35,3 +35,13 @@ Route::prefix('portal')->name('portal.')->group(function () {
         Route::get('/documentos/{documento}/descargar', [DocumentoController::class, 'descargar'])->name('documentos.descargar');
     });
 });
+
+// Ver (en el navegador) un documento de un caso desde el panel admin: fichas
+// "Fs. Juzgado" / "Fs. Fiscalía" y "Alarma" de Datos judiciales.
+Route::get('/admin/documentos-caso/{documento}', function (App\Models\DocumentoCliente $documento) {
+    $disk = Illuminate\Support\Facades\Storage::disk(config('filament.default_filesystem_disk'));
+
+    abort_if(blank($documento->ruta) || ! $disk->exists($documento->ruta), 404);
+
+    return $disk->response($documento->ruta, basename($documento->ruta), ['Content-Disposition' => 'inline; filename="'.basename($documento->ruta).'"']);
+})->middleware(['web', 'auth'])->name('admin.documentos-caso.ver');

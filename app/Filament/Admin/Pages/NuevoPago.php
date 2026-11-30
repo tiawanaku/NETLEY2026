@@ -2,32 +2,32 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Filament\Admin\Concerns\ListaClientesEjecutivos;
 use App\Filament\Admin\Concerns\MigasDeNavegacion;
 use App\Models\Caso;
 use App\Models\Cliente;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
-use Livewire\Attributes\Url;
 
 /**
- * Pagos › Nuevo pago: en un cuadro de búsqueda se escribe nombre,
- * apellido, CI o teléfono; los clientes que coinciden salen debajo y, al
- * hacer clic en uno, abajo
- * aparece, por cada uno de sus casos, el plan de pagos con su historial
- * (cuotas pagadas, recibos, anulados) y el botón "Pagar" en la cuota que
- * toca — la misma tabla de la pestaña Pagos del caso
+ * Pagos › Registrar pagos: el listado de clientes ejecutivos (con buscador
+ * por nombre, apellido, CI o teléfono); al elegir uno aparece, por cada
+ * uno de sus casos, el plan de pagos con su historial y el botón "Pagar"
+ * en la cuota que toca — la misma tabla de la pestaña Pagos del caso
  * (PlanesPagoRelationManager), así se cobra igual desde los dos lados.
  * Con ?cliente=ID abre ya con ese cliente elegido.
  */
 class NuevoPago extends Page
 {
+    use ListaClientesEjecutivos;
     use MigasDeNavegacion;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPlusCircle;
 
-    protected static ?string $navigationLabel = 'Nuevo pago';
+    protected static ?string $navigationLabel = 'Registrar pagos';
 
     protected static \UnitEnum|string|null $navigationGroup = 'Pagos';
 
@@ -44,37 +44,12 @@ class NuevoPago extends Page
 
     public function getTitle(): string
     {
-        return 'Nuevo pago';
+        return 'Registrar pagos';
     }
 
     protected function migas(): array
     {
-        return [['Pagos'], ['Nuevo pago']];
-    }
-
-    /** Lo escrito en el cuadro de búsqueda (los resultados salen debajo al escribir). */
-    public string $busqueda = '';
-
-    /** Cliente elegido; va en la URL (?cliente=ID) para poder volver o compartir. */
-    #[Url(as: 'cliente')]
-    public ?int $clienteId = null;
-
-    /** @return Collection<int, Cliente> */
-    public function getResultadosProperty(): Collection
-    {
-        return mb_strlen(trim($this->busqueda)) >= 2 ? self::buscar($this->busqueda) : collect();
-    }
-
-    public function elegirCliente(int $id): void
-    {
-        $this->clienteId = $id;
-        $this->busqueda = '';
-    }
-
-    public function cambiarCliente(): void
-    {
-        $this->clienteId = null;
-        $this->busqueda = '';
+        return [['Pagos'], ['Registrar pagos']];
     }
 
     /**
@@ -82,16 +57,11 @@ class NuevoPago extends Page
      * el nombre, algún apellido, el CI, el teléfono o el WhatsApp (en
      * cualquier orden: "torrez mery", "mery 3325599"…). Un número con
      * +591, espacios o guiones se busca solo por sus dígitos, sin el 591.
-     *
-     * @return Collection<int, Cliente>
+     * Solo clientes ejecutivos (con al menos un caso).
      */
-    public static function buscar(string $search): Collection
+    public static function consultaBusqueda(string $search): Builder
     {
         $search = trim($search);
-
-        if ($search === '') {
-            return collect();
-        }
 
         // Solo número (teléfono / CI escrito con formato): una sola "palabra".
         if (preg_match('/^[\d\s+\-().]+$/', $search)) {
@@ -111,15 +81,17 @@ class NuevoPago extends Page
                 ->orWhere('ap_materno', 'like', $like)
                 ->orWhere('ci', 'like', $like)
                 ->orWhere('telefono', 'like', $like)
-                ->orWhere('whatsapp', 'like', $like));
+                ->orWhere('whatsapp', 'like', $like)
+                ->orWhere('id', ctype_digit($palabra) ? (int) $palabra : -1));
         }
 
-        return $query->orderBy('nombres')->orderBy('ap_paterno')->limit(50)->get();
+        return $query;
     }
 
-    public function getClienteProperty(): ?Cliente
+    /** @return Collection<int, Cliente> */
+    public static function buscar(string $search): Collection
     {
-        return $this->clienteId ? Cliente::find($this->clienteId) : null;
+        return trim($search) === '' ? collect() : self::consultaBusqueda($search)->orderBy('nombres')->orderBy('ap_paterno')->limit(50)->get();
     }
 
     /**
