@@ -2,7 +2,9 @@
 
 namespace App\Filament\Admin\Pages;
 
+use App\Enums\EstadoCaso;
 use App\Filament\Admin\Concerns\MigasDeNavegacion;
+use App\Filament\Admin\Support\TelefonoColumna;
 use App\Models\Caso;
 use App\Models\Cliente;
 use App\Models\GastoJudicial;
@@ -15,28 +17,35 @@ use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Filament\Schemas\Components\Actions;
-use Filament\Schemas\Components\EmbeddedSchema;
-use Filament\Schemas\Components\Form;
+use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Utilities\Get;
-use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Url;
 
 /**
- * Gastos judiciales › Registrar gastos: responsable y fecha (automáticos,
- * se pueden cambiar) y una fila por movimiento: monto de caja chica (lo
- * que el cliente deja, suma) o gasto (resta), detalle, si tiene recibo y el
- * ID del cliente (y su proceso, si tiene más de uno). "Agregar más gastos +"
- * suma filas. El saldo se lleva por cliente / proceso (ver Ver gastos).
+ * Gastos judiciales › Registrar gastos: tabla de clientes ejecutivos (como
+ * en Clientes ejecutivos) con un caso activo que no sea de costas y costos.
+ * El botón "Gastos judiciales" abre los gastos de ese cliente (caja chica
+ * +, gastos −, saldo) y ahí "Registrar ingreso o gasto" los asigna a uno
+ * de sus procesos. Los gastos van aparte de la parte financiera del caso
+ * (iguala, pagos y saldo no cambian).
  */
-class RegistrarGastos extends Page
+class RegistrarGastos extends Page implements HasTable
 {
+    use InteractsWithTable;
     use MigasDeNavegacion;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedReceiptPercent;
@@ -49,8 +58,9 @@ class RegistrarGastos extends Page
 
     protected static ?string $slug = 'gastos-judiciales/registrar';
 
-    /** @var array<string, mixed> */
-    public ?array $data = [];
+    /** Cliente elegido (?cliente=ID): se ven sus gastos judiciales. */
+    #[Url(as: 'cliente')]
+    public ?int $clienteId = null;
 
     public static function canAccess(): bool
     {
@@ -59,7 +69,7 @@ class RegistrarGastos extends Page
 
     public function getTitle(): string
     {
-        return 'Registrar gastos';
+        return $this->cliente ? 'Gastos judiciales' : 'Registrar gastos';
     }
 
     protected function migas(): array
@@ -67,31 +77,10 @@ class RegistrarGastos extends Page
         return [['Gastos judiciales'], ['Registrar gastos']];
     }
 
-    public function mount(): void
+    /** Casos a los que se pueden asignar gastos: activos y que no sean de costas y costos. */
+    public static function casosElegibles(): Builder
     {
-        $this->form->fill([
-            'personal_id' => auth()->user()?->personal_id,
-            'fecha' => now()->toDateString(),
-            'gastos' => [self::filaVacia(request()->integer('cliente') ?: null)],
-        ]);
-    }
-
-    protected static function filaVacia(?int $clienteId = null): array
-    {
-        return ['caja_chica' => null, 'gasto' => null, 'detalle' => null, 'con_recibo' => false, 'cliente_id' => $clienteId, 'caso_id' => $clienteId ? self::casoPorDefecto($clienteId) : null];
-    }
-
-    /** Proceso más reciente (vigente primero) del cliente. */
-    public static function casoPorDefecto(?int $clienteId): ?int
-    {
-        if (! $clienteId) {
-            return null;
-        }
-
-        return Caso::query()->where('cliente_id', $clienteId)
-            ->orderByRaw("estado in ('".implode("','", array_map(fn ($e) => $e->value, \App\Enums\EstadoCaso::cerrados()))."')")
-            ->orderByDesc('id')
-            ->value('id');
+        return Caso::query()->where('estado', EstadoCaso::Activo)->whereNull('caso_origen_id');
     }
 
     /** @return array<int, string> */
@@ -101,122 +90,207 @@ class RegistrarGastos extends Page
             return [];
         }
 
-        return Caso::query()->where('cliente_id', $clienteId)->with('delito')->orderByDesc('id')->get()
+        return self::casosElegibles()->where('cliente_id', $clienteId)->with('delito')->orderByDesc('id')->get()
             ->mapWithKeys(fn (Caso $c) => [$c->id => 'N° '.$c->id.' · '.$c->materia_legal.($c->delito?->delito ? ' · '.$c->delito->delito : '')])
             ->all();
     }
 
-    public function form(Schema $schema): Schema
+    public function getClienteProperty(): ?Cliente
     {
-        return $schema
-            ->components([
-                Grid::make(['default' => 1, 'md' => 3])->schema([
-                    Select::make('personal_id')
-                        ->label('Responsable')
-                        ->options(fn () => Personal::query()->orderBy('nombres')->get()->mapWithKeys(fn (Personal $p) => [$p->id => $p->nombre_completo]))
-                        ->searchable()
-                        ->required(),
-                    DatePicker::make('fecha')
-                        ->label('Fecha')
-                        ->required(),
-                ]),
-                Repeater::make('gastos')
-                    ->hiddenLabel()
-                    ->table([
-                        TableColumn::make('Monto caja chica (+)')->width('8.5rem'),
-                        TableColumn::make('Gasto (−)')->width('8.5rem'),
-                        TableColumn::make('Detalle')->markAsRequired()->width('30%'),
-                        TableColumn::make('Recibo')->width('5rem'),
-                        TableColumn::make('ID cliente')->markAsRequired()->width('6rem'),
-                        TableColumn::make('Proceso')->width('15rem'),
-                    ])
-                    ->schema([
-                        TextInput::make('caja_chica')->numeric()->minValue(0)->placeholder('Bs.'),
-                        TextInput::make('gasto')->numeric()->minValue(0)->placeholder('Bs.'),
-                        TextInput::make('detalle')->required()->maxLength(500),
-                        Toggle::make('con_recibo'),
-                        TextInput::make('cliente_id')
-                            ->numeric()->integer()
-                            ->required()
-                            ->live(onBlur: true)
-                            ->afterStateUpdated(fn ($state, Set $set) => $set('caso_id', self::casoPorDefecto(filled($state) ? (int) $state : null))),
-                        Select::make('caso_id')
-                            ->options(fn (Get $get) => self::opcionesCasos(filled($get('cliente_id')) ? (int) $get('cliente_id') : null))
-                            ->placeholder('—')
-                            ->native(false),
-                    ])
-                    ->default([self::filaVacia()])
-                    ->minItems(1)
-                    ->itemNumbers()
-                    ->reorderable(false)
-                    ->addActionLabel('Agregar más gastos +')
-                    ->columnSpanFull(),
-            ])
-            ->statePath('data');
+        return $this->clienteId ? Cliente::find($this->clienteId) : null;
+    }
+
+    /** @return Collection<int, GastoJudicial> */
+    public function getMovimientosProperty(): Collection
+    {
+        return $this->clienteId
+            ? GastoJudicial::query()->where('cliente_id', $this->clienteId)->with(['personal', 'caso'])->orderByDesc('fecha')->orderByDesc('id')->get()
+            : collect();
+    }
+
+    public function volver(): void
+    {
+        $this->clienteId = null;
     }
 
     public function content(Schema $schema): Schema
     {
         return $schema->components([
-            Form::make([EmbeddedSchema::make('form')])
-                ->id('form')
-                ->livewireSubmitHandler('guardar')
-                ->footer([
-                    Actions::make([
-                        Action::make('guardar')->label('Guardar')->submit('guardar'),
-                        Action::make('cancelar')->label('Cancelar')->color('gray')->url(fn () => VerGastos::getUrl()),
-                    ]),
-                ]),
+            View::make('filament.admin.gastos.cliente')->visible(fn () => $this->cliente !== null),
+            EmbeddedTable::make()->visible(fn () => $this->cliente === null),
         ]);
     }
 
-    public function guardar(): void
+    public function table(Table $table): Table
     {
-        $data = $this->form->getState();
-        $errores = [];
+        $saldo = GastoJudicial::query()
+            ->selectRaw("coalesce(sum(case when tipo = 'gasto' then -monto else monto end), 0)")
+            ->whereColumn('gastos_judiciales.cliente_id', 'clientes.id');
 
-        foreach (array_values($data['gastos'] ?? []) as $i => $fila) {
-            $n = $i + 1;
-            $caja = (float) ($fila['caja_chica'] ?? 0);
-            $gasto = (float) ($fila['gasto'] ?? 0);
+        return $table
+            ->query(Cliente::query()
+                ->whereIn('id', self::casosElegibles()->select('cliente_id'))
+                ->addSelect(['clientes.*', 'saldo_gastos' => $saldo])
+                ->with(['casos' => fn ($q) => $q->where('estado', EstadoCaso::Activo)->whereNull('caso_origen_id')->with('delito')]))
+            ->defaultSort('id', 'desc')
+            ->recordUrl(fn (Cliente $record) => static::getUrl(['cliente' => $record->id]))
+            ->columns([
+                TextColumn::make('id')->label('ID cliente')->sortable()->searchable(),
+                TextColumn::make('nombre_completo')
+                    ->label('Nombre')
+                    ->searchable(['nombres', 'ap_paterno', 'ap_materno'])
+                    ->sortable(['nombres']),
+                TextColumn::make('ci')->label('CI')->searchable()->placeholder('—'),
+                TextColumn::make('telefono')
+                    ->label('Teléfono')
+                    ->formatStateUsing(fn (?string $state) => TelefonoColumna::html($state))
+                    ->html()
+                    ->searchable(),
+                TextColumn::make('procesos')
+                    ->label('Proceso(s) activo(s)')
+                    ->state(fn (Cliente $record): array => $record->casos
+                        ->map(fn (Caso $c) => 'N° '.$c->id.' · '.$c->materia_legal.($c->delito?->delito ? ' · '.$c->delito->delito : ''))
+                        ->all())
+                    ->listWithLineBreaks()
+                    ->wrap()
+                    ->extraAttributes(['style' => 'max-width:22rem']),
+                TextColumn::make('saldo_gastos')
+                    ->label('Saldo gastos')
+                    ->formatStateUsing(fn ($state) => self::bs((float) $state))
+                    ->color(fn ($state) => (float) $state < 0 ? 'danger' : null)
+                    ->sortable(),
+            ])
+            ->recordActions([
+                Action::make('verGastos')
+                    ->label('Gastos judiciales')
+                    ->icon('heroicon-o-receipt-percent')
+                    ->button()
+                    ->size('sm')
+                    ->url(fn (Cliente $record) => static::getUrl(['cliente' => $record->id])),
+            ])
+            ->emptyStateHeading('No hay clientes ejecutivos con casos activos');
+    }
 
-            if (($caja > 0) === ($gasto > 0)) {
-                $errores[] = "Fila {$n}: llena el monto de caja chica o el gasto (uno de los dos).";
-            }
+    public static function bs(float $monto): string
+    {
+        return ($monto < 0 ? '- ' : '').'Bs. '.number_format(abs($monto), 0, ',', '.');
+    }
 
-            if (! Cliente::query()->whereKey($fila['cliente_id'])->whereHas('casos')->exists()) {
-                $errores[] = "Fila {$n}: el ID cliente {$fila['cliente_id']} no es de un cliente ejecutivo.";
-            } elseif (filled($fila['caso_id'] ?? null) && ! Caso::query()->whereKey($fila['caso_id'])->where('cliente_id', $fila['cliente_id'])->exists()) {
-                $errores[] = "Fila {$n}: el proceso elegido no es de ese cliente.";
-            }
-        }
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('volverLista')
+                ->label('Volver al listado')
+                ->icon('heroicon-m-arrow-uturn-left')
+                ->color('gray')
+                ->visible(fn () => $this->cliente !== null)
+                ->action(fn () => $this->volver()),
+            $this->registrarMovimientoAction(),
+        ];
+    }
 
-        if ($errores) {
-            Notification::make()->title('Revisa los gastos')->body(implode("\n", $errores))->danger()->persistent()->send();
+    /** "Registrar ingreso o gasto" del cliente elegido: una o varias filas. */
+    public function registrarMovimientoAction(): Action
+    {
+        return Action::make('registrarMovimiento')
+            ->label('Registrar ingreso o gasto')
+            ->icon('heroicon-o-plus')
+            ->visible(fn () => $this->cliente !== null)
+            ->modalHeading(fn () => 'Registrar ingreso o gasto · '.$this->cliente?->nombre_completo)
+            ->modalWidth(Width::FiveExtraLarge)
+            ->modalSubmitActionLabel('Guardar')
+            ->modalCancelActionLabel('Cancelar')
+            ->fillForm(fn () => [
+                'caso_id' => array_key_first(self::opcionesCasos($this->clienteId)),
+                'personal_id' => auth()->user()?->personal_id,
+                'fecha' => now()->toDateString(),
+                'gastos' => [['tipo' => null, 'monto' => null, 'detalle' => null, 'con_recibo' => false]],
+            ])
+            ->schema(fn () => [
+                Grid::make(['default' => 1, 'md' => 3])->schema([
+                    Select::make('caso_id')
+                        ->label('Proceso')
+                        ->options(self::opcionesCasos($this->clienteId))
+                        ->required()
+                        ->native(false),
+                    Select::make('personal_id')
+                        ->label('Responsable')
+                        ->options(fn () => Personal::query()->orderBy('nombres')->get()->mapWithKeys(fn (Personal $p) => [$p->id => $p->nombre_completo]))
+                        ->searchable()
+                        ->required(),
+                    DatePicker::make('fecha')->label('Fecha')->required(),
+                ]),
+                Repeater::make('gastos')
+                    ->hiddenLabel()
+                    ->table([
+                        TableColumn::make('Tipo')->markAsRequired()->width('15rem'),
+                        TableColumn::make('Monto Bs.')->markAsRequired()->width('9rem'),
+                        TableColumn::make('Detalle')->markAsRequired(),
+                        TableColumn::make('Recibo')->width('5rem'),
+                    ])
+                    ->schema([
+                        // Ingreso: lo que deja el cliente para gastos (suma). Gasto: lo que se gastó (resta).
+                        ToggleButtons::make('tipo')
+                            ->options(['caja_chica' => 'Ingreso', 'gasto' => 'Gasto'])
+                            ->colors(['caja_chica' => 'success', 'gasto' => 'danger'])
+                            ->icons(['caja_chica' => 'heroicon-m-plus', 'gasto' => 'heroicon-m-minus'])
+                            ->inline()
+                            ->required(),
+                        TextInput::make('monto')->numeric()->minValue(0.01)->placeholder('Bs.')->required(),
+                        TextInput::make('detalle')->required()->maxLength(500),
+                        Toggle::make('con_recibo'),
+                    ])
+                    ->minItems(1)
+                    ->itemNumbers()
+                    ->reorderable(false)
+                    ->addActionLabel('Agregar otro ingreso o gasto +')
+                    ->columnSpanFull(),
+            ])
+            ->action(function (array $data, Action $action): void {
+                $errores = [];
 
-            throw ValidationException::withMessages(['data.gastos' => $errores]);
-        }
+                if (! self::casosElegibles()->whereKey($data['caso_id'] ?? 0)->where('cliente_id', $this->clienteId)->exists()) {
+                    $errores[] = 'Elige uno de los procesos activos del cliente (no de costas y costos).';
+                }
 
-        DB::transaction(function () use ($data) {
-            foreach ($data['gastos'] as $fila) {
-                $caja = (float) ($fila['caja_chica'] ?? 0);
+                if ($errores) {
+                    Notification::make()->title('Revisa los datos')->body(implode("\n", $errores))->danger()->send();
+                    $action->halt();
+                }
 
-                GastoJudicial::create([
-                    'cliente_id' => (int) $fila['cliente_id'],
-                    'caso_id' => filled($fila['caso_id'] ?? null) ? (int) $fila['caso_id'] : self::casoPorDefecto((int) $fila['cliente_id']),
-                    'personal_id' => $data['personal_id'],
-                    'fecha' => $data['fecha'],
-                    'tipo' => $caja > 0 ? 'caja_chica' : 'gasto',
-                    'monto' => $caja > 0 ? $caja : (float) $fila['gasto'],
-                    'detalle' => trim((string) $fila['detalle']),
-                    'con_recibo' => (bool) ($fila['con_recibo'] ?? false),
-                    'registrado_por' => auth()->id(),
-                ]);
-            }
-        });
+                DB::transaction(function () use ($data) {
+                    foreach ($data['gastos'] as $fila) {
+                        GastoJudicial::create([
+                            'cliente_id' => $this->clienteId,
+                            'caso_id' => (int) $data['caso_id'],
+                            'personal_id' => $data['personal_id'],
+                            'fecha' => $data['fecha'],
+                            'tipo' => $fila['tipo'] === 'gasto' ? 'gasto' : 'caja_chica',
+                            'monto' => (float) $fila['monto'],
+                            'detalle' => trim((string) $fila['detalle']),
+                            'con_recibo' => (bool) ($fila['con_recibo'] ?? false),
+                            'registrado_por' => auth()->id(),
+                        ]);
+                    }
+                });
 
-        Notification::make()->title('Gastos registrados')->success()->send();
+                Notification::make()->title('Gastos registrados')->success()->send();
+            });
+    }
 
-        $this->redirect(VerGastos::getUrl());
+    /** Eliminar un movimiento (con permiso "Eliminar registros"). */
+    public function eliminarMovimientoAction(): Action
+    {
+        return Action::make('eliminarMovimiento')
+            ->requiresConfirmation()
+            ->modalHeading('¿Eliminar este movimiento?')
+            ->modalSubmitActionLabel('Eliminar')
+            ->modalCancelActionLabel('Cancelar')
+            ->color('danger')
+            ->visible(fn () => auth()->user()?->puede('eliminar'))
+            ->action(function (array $arguments): void {
+                GastoJudicial::query()->where('cliente_id', $this->clienteId)->whereKey($arguments['id'] ?? 0)->delete();
+                Notification::make()->title('Movimiento eliminado')->success()->send();
+            });
     }
 }

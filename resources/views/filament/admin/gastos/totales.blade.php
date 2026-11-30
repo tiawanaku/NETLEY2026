@@ -5,7 +5,7 @@
 @endphp
 <div class="netley-seg-tarjetas">
     <div class="netley-seg-tarjeta">
-        <span class="netley-seg-titulo">Caja chica (+)</span>
+        <span class="netley-seg-titulo">Ingresos (+)</span>
         <strong class="netley-seg-numero">{{ $bs($t['caja']) }}</strong>
     </div>
     <div class="netley-seg-tarjeta">

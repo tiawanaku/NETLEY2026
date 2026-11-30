@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class GastoJudicial extends Model
 {
-    public const TIPOS = ['caja_chica' => 'Caja chica', 'gasto' => 'Gasto'];
+    public const TIPOS = ['caja_chica' => 'Ingreso', 'gasto' => 'Gasto'];
 
     protected $table = 'gastos_judiciales';
 

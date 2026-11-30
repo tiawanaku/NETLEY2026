@@ -156,7 +156,7 @@ class VerGastos extends Page implements HasTable
                     ->fillForm(fn (GastoJudicial $r) => ['fecha' => $r->fecha?->toDateString(), 'monto' => (float) $r->monto, 'detalle' => $r->detalle, 'con_recibo' => $r->con_recibo])
                     ->schema([
                         DatePicker::make('fecha')->required(),
-                        TextInput::make('monto')->label(fn (GastoJudicial $r) => $r->tipo === 'gasto' ? 'Gasto (−)' : 'Monto caja chica (+)')->numeric()->minValue(0.01)->prefix('Bs.')->required(),
+                        TextInput::make('monto')->label(fn (GastoJudicial $r) => $r->tipo === 'gasto' ? 'Monto del gasto (−)' : 'Monto del ingreso (+)')->numeric()->minValue(0.01)->prefix('Bs.')->required(),
                         TextInput::make('detalle')->required()->maxLength(500),
                         Toggle::make('con_recibo')->label('Recibo / factura'),
                     ])
