@@ -37,6 +37,12 @@ class ClienteResource extends Resource
         return auth()->user()?->puede('clientes') ?? false;
     }
 
+    /** Un abogado solo ve los clientes con casos que tiene asignados. */
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return \App\Support\AlcancePersonal::clientesDelAbogado(parent::getEloquentQuery());
+    }
+
     /** En modo simple (ver ModoMenu) el ítem del menú se llama "Clientes ejecutivos". */
     public static function getNavigationLabel(): string
     {
@@ -55,7 +61,7 @@ class ClienteResource extends Resource
      */
     public static function getNavigationBadge(): ?string
     {
-        $pendientes = Caso::where('documentos_pendientes', true)->count();
+        $pendientes = \App\Support\AlcancePersonal::casosDelAbogado(Caso::query())->where('documentos_pendientes', true)->count();
 
         return $pendientes > 0 ? (string) $pendientes : null;
     }

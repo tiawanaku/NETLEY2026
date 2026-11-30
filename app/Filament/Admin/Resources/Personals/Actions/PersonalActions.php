@@ -169,7 +169,13 @@ class PersonalActions
                     $record->user->update([
                         'username' => $data['username'],
                         'name' => $data['username'],
-                        ...(filled($data['password'] ?? null) ? ['password' => Hash::make($data['password'])] : []),
+                        // Contraseña restablecida por el administrador: el
+                        // usuario debe cambiarla al iniciar sesión (salvo que
+                        // se la esté cambiando a sí mismo).
+                        ...(filled($data['password'] ?? null) ? [
+                            'password' => Hash::make($data['password']),
+                            'debe_cambiar_password' => $record->user->isNot(auth()->user()),
+                        ] : []),
                     ]);
 
                     Notification::make()->title('Credenciales actualizadas')->success()->send();
@@ -183,9 +189,11 @@ class PersonalActions
                     'username' => $data['username'],
                     'email' => $data['username'].'@netley.local',
                     'password' => Hash::make($data['password']),
+                    // Al primer inicio de sesión debe cambiar esta contraseña.
+                    'debe_cambiar_password' => true,
                 ]);
 
-                Notification::make()->title('Cuenta creada')->success()->send();
+                Notification::make()->title('Cuenta creada')->body('Al iniciar sesión se le pedirá cambiar la contraseña.')->success()->send();
             });
     }
 

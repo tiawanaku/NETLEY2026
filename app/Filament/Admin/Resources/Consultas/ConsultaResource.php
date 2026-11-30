@@ -39,6 +39,12 @@ class ConsultaResource extends Resource
         return auth()->user()?->puede('consultas') ?? false;
     }
 
+    /** Un abogado solo ve las consultas con citas suyas (o ya pasadas a un caso suyo). */
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return \App\Support\AlcancePersonal::consultasDelAbogado(parent::getEloquentQuery());
+    }
+
     /** La migaja de pan ("Consultas > ...") muestra el N° de consulta, no el nombre. */
     public static function getRecordTitle(?Model $record): string|null
     {

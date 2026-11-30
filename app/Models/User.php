@@ -23,6 +23,7 @@ class User extends Authenticatable implements FilamentUser
         'username',
         'email',
         'password',
+        'debe_cambiar_password',
         'personal_id',
     ];
 
@@ -36,6 +37,7 @@ class User extends Authenticatable implements FilamentUser
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'debe_cambiar_password' => 'boolean',
         ];
     }
 

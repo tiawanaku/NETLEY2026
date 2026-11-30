@@ -2,9 +2,19 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Admin\Auth\CambiarContrasena;
 use App\Filament\Admin\Auth\Login;
+use App\Http\Middleware\ExigirCambioContrasena;
 use App\Filament\Admin\Pages\Dashboard;
+use App\Filament\Admin\Pages\AgendaCalendario;
+use App\Filament\Admin\Pages\NuevoPago;
+use App\Filament\Admin\Resources\Citas\CitaResource;
+use App\Filament\Admin\Resources\Clientes\ClienteResource;
+use App\Filament\Admin\Resources\Consultas\ConsultaResource;
 use App\Filament\Admin\Support\ModoMenu;
+use App\Support\AlcancePersonal;
+use Filament\Navigation\NavigationBuilder;
+use Filament\Navigation\NavigationItem;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -31,6 +41,9 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login(Login::class)
+            // "Cambiar contraseña" en el menú del usuario; obligatoria si el
+            // administrador asignó la contraseña (ver ExigirCambioContrasena).
+            ->profile(CambiarContrasena::class, isSimple: true)
             ->brandName('NETLEY')
             ->brandLogo(asset('images/netley-logo.png'))
             ->brandLogoHeight('3rem')
@@ -68,6 +81,11 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::SIDEBAR_FOOTER,
                 function (): HtmlString {
+                    // Los abogados tienen un menú fijo: sin interruptor.
+                    if (AlcancePersonal::abogado() !== null) {
+                        return new HtmlString('');
+                    }
+
                     $simple = ModoMenu::esSimple();
                     $url = route('admin.menu-modo.set', ['valor' => $simple ? 'completo' : 'simple']);
 
@@ -81,6 +99,35 @@ class AdminPanelProvider extends PanelProvider
                     );
                 },
             )
+            // Abogados: menú lateral fijo con solo Agendados, Clientes
+            // ejecutivos, Registrar pagos y Agenda (los datos de cada pantalla
+            // se limitan a lo suyo, ver AlcancePersonal). El resto de roles,
+            // el menú de siempre.
+            ->navigation(function (NavigationBuilder $builder): NavigationBuilder|bool {
+                if (AlcancePersonal::abogado() === null) {
+                    return true;
+                }
+
+                return $builder->items([
+                    NavigationItem::make('Agendados')
+                        ->icon('heroicon-o-chat-bubble-left-right')
+                        ->url(ConsultaResource::getUrl('index').'?tab=agendados')
+                        ->isActiveWhen(fn (): bool => ConsultaResource::pestanaActual() === 'agendados'),
+                    NavigationItem::make('Clientes ejecutivos')
+                        ->icon('heroicon-o-identification')
+                        ->url(ClienteResource::getUrl('index'))
+                        ->isActiveWhen(fn (): bool => request()->routeIs(ClienteResource::getRouteBaseName().'.*')),
+                    NavigationItem::make('Registrar pagos')
+                        ->icon('heroicon-o-banknotes')
+                        ->url(NuevoPago::getUrl())
+                        ->isActiveWhen(fn (): bool => request()->routeIs(NuevoPago::getRouteName())),
+                    NavigationItem::make('Agenda')
+                        ->icon('heroicon-o-calendar-days')
+                        ->url(AgendaCalendario::getUrl())
+                        ->isActiveWhen(fn (): bool => request()->routeIs(CitaResource::getRouteBaseName().'.*')
+                            || request()->routeIs(AgendaCalendario::getRouteName())),
+                ]);
+            })
             ->discoverResources(in: app_path('Filament/Admin/Resources'), for: 'App\Filament\Admin\Resources')
             ->discoverPages(in: app_path('Filament/Admin/Pages'), for: 'App\Filament\Admin\Pages')
             ->pages([
@@ -100,6 +147,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
+                ExigirCambioContrasena::class,
             ]);
     }
 }

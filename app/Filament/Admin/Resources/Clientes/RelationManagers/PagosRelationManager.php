@@ -16,6 +16,8 @@ class PagosRelationManager extends RelationManager
     {
         return $table
             ->recordTitleAttribute('nro_recibo')
+            // Un abogado solo ve los pagos de sus casos.
+            ->modifyQueryUsing(fn ($query) => \App\Support\AlcancePersonal::delCasoDelAbogado($query))
             ->columns([
                 TextColumn::make('nro_recibo')->label('Recibo #'),
                 TextColumn::make('caso_id')->label('Caso #'),

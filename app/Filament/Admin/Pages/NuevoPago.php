@@ -106,7 +106,7 @@ class NuevoPago extends Page
             return collect();
         }
 
-        return $this->cliente->casos()
+        return \App\Support\AlcancePersonal::casosDelAbogado($this->cliente->casos()->getQuery())
             ->orderByRaw('saldo > 0 desc')
             ->orderByDesc('id')
             ->get();

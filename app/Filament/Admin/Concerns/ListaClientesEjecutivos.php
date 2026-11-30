@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Concerns;
 
 use App\Filament\Admin\Pages\NuevoPago;
 use App\Models\Cliente;
+use App\Support\AlcancePersonal;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Livewire\Attributes\Url;
 use Livewire\WithPagination;
@@ -37,7 +38,7 @@ trait ListaClientesEjecutivos
             ? NuevoPago::consultaBusqueda($this->busqueda)
             : Cliente::query()->whereHas('casos');
 
-        return $query
+        return AlcancePersonal::clientesDelAbogado($query)
             ->withCount('casos')
             ->withSum('casos as saldo_total', 'saldo')
             ->orderByDesc('id')
@@ -46,7 +47,8 @@ trait ListaClientesEjecutivos
 
     public function getClienteProperty(): ?Cliente
     {
-        return $this->clienteId ? Cliente::find($this->clienteId) : null;
+        // ?cliente=ID de otro abogado en la URL: como si no hubiera cliente elegido.
+        return $this->clienteId ? AlcancePersonal::clientesDelAbogado(Cliente::query())->find($this->clienteId) : null;
     }
 
     public function elegirCliente(int $id): void

@@ -44,7 +44,7 @@ class CasosRelationManager extends RelationManager
     {
         return $table
             ->recordTitleAttribute('id')
-            ->modifyQueryUsing(fn ($query) => $query
+            ->modifyQueryUsing(fn ($query) => \App\Support\AlcancePersonal::casosDelAbogado($query)
                 ->with(['personal', 'delito', 'delitosDenunciados', 'planesPago', 'casosDerivados'])
                 // Desde "Casos cerrados": solo los cerrados; en la ficha normal,
                 // todos menos los cerrados (esos se ven en "Casos cerrados").

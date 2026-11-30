@@ -192,7 +192,8 @@ class AgendaCalendario extends Page
 
     protected function citasQuery(): Builder
     {
-        return Cita::query()
+        // Un abogado solo ve sus propias citas.
+        return \App\Support\AlcancePersonal::citasDelAbogado(Cita::query())
             ->where('anulada', false)
             ->when(
                 $this->personalId,
@@ -314,6 +315,7 @@ class AgendaCalendario extends Page
     {
         return Personal::query()
             ->where('profesion', 'Abogado')
+            ->when(\App\Support\AlcancePersonal::abogado(), fn ($q, $id) => $q->whereKey($id))
             ->orderBy('nombres')
             ->get()
             ->mapWithKeys(fn (Personal $p) => [$p->id => $p->nombre_completo])

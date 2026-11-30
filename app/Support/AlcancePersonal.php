@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Enums\Rol;
 use App\Models\Personal;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * A qué ids de `personal` debe limitarse la vista de un usuario: un Abogado
@@ -33,5 +34,67 @@ class AlcancePersonal
         }
 
         return null;
+    }
+
+    /**
+     * personal_id del usuario si es Abogado (ve solo lo que tiene asignado:
+     * menú reducido y datos filtrados); null para cualquier otro rol.
+     */
+    public static function abogado(?User $user = null): ?int
+    {
+        $user ??= auth()->user();
+
+        return $user?->personal_id && $user->hasRole(Rol::Abogado) ? (int) $user->personal_id : null;
+    }
+
+    /** Casos (tabla casos) donde el abogado está asignado. */
+    public static function casosDelAbogado(Builder $query): Builder
+    {
+        $id = self::abogado();
+
+        return $id === null
+            ? $query
+            : $query->whereHas('personal', fn (Builder $q) => $q->where('personal.id', $id));
+    }
+
+    /** Clientes con al menos un caso asignado al abogado. */
+    public static function clientesDelAbogado(Builder $query): Builder
+    {
+        return self::abogado() === null
+            ? $query
+            : $query->whereHas('casos', fn (Builder $q) => self::casosDelAbogado($q));
+    }
+
+    /** Registros con caso_id (pagos, documentos…) de casos del abogado. */
+    public static function delCasoDelAbogado(Builder $query): Builder
+    {
+        return self::abogado() === null
+            ? $query
+            : $query->whereHas('caso', fn (Builder $q) => self::casosDelAbogado($q));
+    }
+
+    /** Citas donde el abogado figura como asignado. */
+    public static function citasDelAbogado(Builder $query): Builder
+    {
+        $id = self::abogado();
+
+        return $id === null
+            ? $query
+            : $query->whereHas('personal', fn (Builder $q) => $q->where('personal.id', $id));
+    }
+
+    /**
+     * Consultas del abogado: las que tienen una cita suya (Agendados) o
+     * que ya pasaron a un caso suyo.
+     */
+    public static function consultasDelAbogado(Builder $query): Builder
+    {
+        if (self::abogado() === null) {
+            return $query;
+        }
+
+        return $query->where(fn (Builder $q) => $q
+            ->whereHas('citas', fn (Builder $c) => self::citasDelAbogado($c))
+            ->orWhereHas('caso', fn (Builder $c) => self::casosDelAbogado($c)));
     }
 }
