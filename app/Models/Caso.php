@@ -32,6 +32,7 @@ class Caso extends Model
         'caso_tipo_otro',
         'caso_detalle',
         'apersonamiento',
+        'contraparte',
         'servicio_psicologia',
         'servicio_trabajo_social',
         'servicio_otro',
@@ -99,11 +100,43 @@ class Caso extends Model
         });
     }
 
+    /**
+     * Rol de la contraparte según el apersonamiento del cliente (el
+     * opuesto): Demandado ↔ Demandante, Denunciante ↔ Denunciado. En
+     * plural si son dos o más. Sin opuesto claro, "Contraparte".
+     */
+    public static function rolContraparte(?string $apersonamiento, int $cantidad = 1): string
+    {
+        $opuesto = match (mb_strtolower(trim((string) $apersonamiento))) {
+            'demandado', 'demandada' => 'Demandante',
+            'demandante' => 'Demandado',
+            'denunciante' => 'Denunciado',
+            'denunciado', 'denunciada' => 'Denunciante',
+            default => null,
+        };
+
+        if ($opuesto === null) {
+            return $cantidad > 1 ? 'Contrapartes' : 'Contraparte';
+        }
+
+        return $cantidad > 1 ? $opuesto.'s' : $opuesto;
+    }
+
+    /** Personas de la contraparte con al menos un dato cargado. */
+    public function contraparteCargada(): array
+    {
+        return array_values(array_filter(
+            $this->contraparte ?? [],
+            fn ($p) => is_array($p) && collect($p)->filter(fn ($v) => filled($v))->isNotEmpty(),
+        ));
+    }
+
     protected function casts(): array
     {
         return [
             'especialidad' => Especialidad::class,
             'estado' => EstadoCaso::class,
+            'contraparte' => 'array',
             'servicio_psicologia' => 'boolean',
             'servicio_trabajo_social' => 'boolean',
             'servicio_otro' => 'boolean',

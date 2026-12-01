@@ -95,6 +95,10 @@ class EditCaso extends EditRecord
     {
         $data[DatosInstancia::CAMPO] = DatosInstancia::cargar($this->getRecord());
 
+        // Sin contraparte cargada: una fila vacía lista para llenar.
+        $data['contraparte'] = $this->getRecord()->contraparteCargada()
+            ?: [['nombre' => null, 'ci' => null, 'abogado' => null, 'telefono' => null]];
+
         return $data;
     }
 

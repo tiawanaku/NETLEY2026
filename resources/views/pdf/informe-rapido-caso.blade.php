@@ -93,6 +93,23 @@
         </tr>
     </table>
 
+    @php($contraparte = $caso->contraparteCargada())
+    @if ($contraparte)
+        <div class="seccion">{{ \App\Filament\Admin\Resources\Casos\Schemas\CasoForm::tituloContraparte($caso->apersonamiento, count($contraparte)) }}</div>
+        <table class="datos">
+            @foreach ($contraparte as $persona)
+                <tr>
+                    <td class="et">Nombre completo</td><td class="va">{{ $persona['nombre'] ?? null ?: '—' }}</td>
+                    <td class="et">CI</td><td class="va">{{ $persona['ci'] ?? null ?: '—' }}</td>
+                </tr>
+                <tr>
+                    <td class="et">Abogado</td><td class="va">{{ $persona['abogado'] ?? null ?: '—' }}</td>
+                    <td class="et">Teléfono</td><td class="va">{{ $persona['telefono'] ?? null ?: '—' }}</td>
+                </tr>
+            @endforeach
+        </table>
+    @endif
+
     <div class="seccion">Datos del caso</div>
     <table class="datos">
         <tr>

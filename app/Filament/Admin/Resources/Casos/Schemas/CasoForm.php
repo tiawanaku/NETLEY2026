@@ -13,6 +13,8 @@ use App\Models\Caso;
 use App\Support\Telefono;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Repeater;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -30,6 +32,36 @@ class CasoForm
         'cud' => 'CUD',
         'otro' => 'Otro',
     ];
+
+    /** "Datos del demandante" / "Datos de los demandantes" / "Datos de la contraparte". */
+    public static function tituloContraparte(?string $apersonamiento, int $cantidad): string
+    {
+        $rol = mb_strtolower(Caso::rolContraparte($apersonamiento, $cantidad));
+
+        return match (true) {
+            str_starts_with($rol, 'contraparte') => $cantidad > 1 ? 'Datos de las contrapartes' : 'Datos de la contraparte',
+            $cantidad > 1 => 'Datos de los '.$rol,
+            default => 'Datos del '.$rol,
+        };
+    }
+
+    /**
+     * Apersonamiento del cliente. Un valor fuera de la lista (casos
+     * antiguos, u "Otros" especificado a mano) se agrega para que se vea.
+     * Es live: cambia el encabezado de la contraparte.
+     */
+    protected static function apersonamiento(\Closure $isEditing): Select
+    {
+        return Select::make('apersonamiento')
+            ->options(fn (?string $state) => collect(ClienteCasoWizard::APERSONAMIENTOS)
+                ->when(filled($state), fn ($opciones) => $opciones->push($state))
+                ->unique()
+                ->mapWithKeys(fn ($v) => [$v => $v])
+                ->all())
+            ->native(false)
+            ->live()
+            ->disabled($isEditing);
+    }
 
     public static function configure(Schema $schema): Schema
     {
@@ -69,20 +101,47 @@ class CasoForm
                             ->dehydrated(false)
                             ->formatStateUsing(fn (?Caso $record) => Telefono::formatear($record?->cliente?->whatsapp))
                             ->disabled(),
-                        TextInput::make('cliente_correo')
-                            ->label('Correo')
-                            ->dehydrated(false)
-                            ->formatStateUsing(fn (?Caso $record) => $record?->cliente?->correo)
-                            ->disabled(),
-                        TextInput::make('cliente_direccion')
-                            ->label('Dirección')
-                            ->dehydrated(false)
-                            ->formatStateUsing(fn (?Caso $record) => $record?->cliente?->direccion)
-                            ->disabled(),
+                        // En lugar de correo y dirección (a pedido): el
+                        // apersonamiento del cliente en el caso.
+                        // Solo lectura, también con "Editar" (a pedido).
+                        self::apersonamiento($isEditing)->visibleOn('edit')->disabled()->dehydrated(false),
                     ])
                     ->columns(2)
                     ->columnSpanFull()
                     ->visible(fn (?Caso $record) => $record?->cliente !== null),
+
+                // Contraparte: el encabezado es el rol opuesto al
+                // apersonamiento del cliente (cliente Demandado → "Datos del
+                // demandante"), en plural si son dos o más. Al editar se
+                // pueden añadir más personas.
+                Section::make(fn (Get $get) => self::tituloContraparte($get('apersonamiento'), count($get('contraparte') ?? [])))
+                    ->icon('heroicon-o-users')
+                    ->inlineLabel(false)
+                    ->schema([
+                        Repeater::make('contraparte')
+                            ->hiddenLabel()
+                            ->schema([
+                                TextInput::make('nombre')->label('Nombre completo')->maxLength(255),
+                                TextInput::make('ci')->label('CI')->maxLength(30),
+                                TextInput::make('abogado')->label('Abogado')->maxLength(255),
+                                TextInput::make('telefono')->label('Teléfono')->tel()->maxLength(30),
+                            ])
+                            ->columns(['default' => 1, 'md' => 2, 'xl' => 4])
+                            ->defaultItems(1)
+                            ->minItems(1)
+                            ->reorderable(false)
+                            ->live()
+                            ->addActionLabel(fn (Get $get) => 'Añadir otro '.mb_strtolower(Caso::rolContraparte($get('apersonamiento'))))
+                            // Filas vacías no se guardan.
+                            ->mutateDehydratedStateUsing(fn (?array $state) => array_values(array_filter(
+                                $state ?? [],
+                                fn ($p) => collect($p)->filter(fn ($v) => filled($v))->isNotEmpty(),
+                            )) ?: null)
+                            ->disabled($isEditing),
+                    ])
+                    ->columnSpanFull()
+                    // Caso eliminado: solo si tenía contraparte cargada.
+                    ->visible(fn (?Caso $record) => ! $record?->trashed() || filled($record?->contraparte)),
 
                 // Caso eliminado: fecha y justificación, resaltadas (como
                 // "Personal retirado").
@@ -121,12 +180,47 @@ class CasoForm
                             ->required()
                             ->visibleOn('create')
                             ->columnSpanFull(),
-                        // Fiscalía / juzgado que lleva el caso, según la
-                        // materia (ver Support\DatosInstancia).
-                        DatosInstancia::campos($isEditing),
-                        // Lo primero: código que identifica al proceso (NUREJ,
-                        // CUD u otro escrito a mano) y su detalle. En su propia
-                        // grilla para que "Especificar" no corra los campos de abajo.
+                        // Primero lo que ya se llenó al dar de alta el caso
+                        // (asistente de Cliente ejecutivo): materia legal, tipo
+                        // de proceso, abogados, duración, fechas y nota.
+                        ...array_map(fn ($field) => $field->disabled($isEditing), DelitoSelect::make(delitoLabel: 'Tipo de proceso')),
+                        // Casos creados con materia / delito "Otros" (escritos a mano).
+                        TextInput::make('materia_texto')
+                            ->label('Materia legal (especificar)')
+                            ->disabled()
+                            ->dehydrated(false)
+                            ->visible(fn (?string $state) => filled($state)),
+                        TextInput::make('delito_texto')
+                            ->label('Tipo de proceso (especificar)')
+                            ->disabled()
+                            ->dehydrated(false)
+                            ->visible(fn (?string $state) => filled($state)),
+                        Select::make('personal')
+                            ->label('Abogado(s) asignado(s)')
+                            ->relationship(
+                                'personal',
+                                'nombres',
+                                modifyQueryUsing: fn ($query) => $query->where('profesion', 'Abogado'),
+                            )
+                            ->getOptionLabelFromRecordUsing(fn ($record) => $record->nombre_completo)
+                            ->multiple()
+                            ->searchable()
+                            ->preload()
+                            ->disabled($isEditing),
+                        TextInput::make('duracion_meses')
+                            ->label('Duración del proceso (meses)')
+                            ->numeric()
+                            ->integer()
+                            ->minValue(1)
+                            ->disabled($isEditing),
+                        DatePicker::make('fecha_inicio')->required()->default(now())->disabled($isEditing),
+                        DatePicker::make('fecha_fin')->label('Fecha estimada de fin (aprox.)')->disabled($isEditing),
+                        Textarea::make('descripcion')->label('Nota')->columnSpanFull()->inlineLabel(false)->disabled($isEditing),
+
+                        // Después, los datos para complementar.
+                        // Código que identifica al proceso (NUREJ, CUD u otro
+                        // escrito a mano) y su detalle. En su propia grilla
+                        // para que "Especificar" no corra los campos de abajo.
                         Grid::make(['default' => 1, 'lg' => 2])
                             ->schema([
                             Select::make('caso_tipo')
@@ -149,58 +243,20 @@ class CasoForm
                                 ->disabled($isEditing),
                             ])
                             ->columnSpanFull(),
-                        ...array_map(fn ($field) => $field->disabled($isEditing), DelitoSelect::make(delitoLabel: 'Tipo de proceso')),
-                        // Casos creados con materia / delito "Otros" (escritos a mano).
-                        TextInput::make('materia_texto')
-                            ->label('Materia legal (especificar)')
-                            ->disabled()
-                            ->dehydrated(false)
-                            ->visible(fn (?string $state) => filled($state)),
-                        TextInput::make('delito_texto')
-                            ->label('Tipo de proceso (especificar)')
-                            ->disabled()
-                            ->dehydrated(false)
-                            ->visible(fn (?string $state) => filled($state)),
-                        // Apersonamiento a la izquierda y "Servicios
-                        // requeridos" al lado, como en el paso 2. Un valor
-                        // fuera de la lista (casos antiguos, u "Otros"
-                        // especificado a mano) se agrega para que se vea.
+                        // Fiscalía / juzgado que lleva el caso, según la
+                        // materia (ver Support\DatosInstancia).
+                        DatosInstancia::campos($isEditing),
+                        // Apersonamiento a la izquierda (solo al crear un caso
+                        // suelto; en la ficha va en "Datos del cliente") y
+                        // "Servicios requeridos" al lado, como en el paso 2.
                         Grid::make(['default' => 1, 'md' => 2])
                             ->schema([
                                 Group::make([
-                                    Select::make('apersonamiento')
-                                        ->options(fn (?string $state) => collect(ClienteCasoWizard::APERSONAMIENTOS)
-                                            ->when(filled($state), fn ($opciones) => $opciones->push($state))
-                                            ->unique()
-                                            ->mapWithKeys(fn ($v) => [$v => $v])
-                                            ->all())
-                                        ->native(false)
-                                        ->disabled($isEditing),
+                                    self::apersonamiento($isEditing)->visibleOn('create'),
                                 ]),
                                 CamposServicios::campo(disabled: $isEditing),
                             ])
                             ->columnSpanFull(),
-                        Textarea::make('descripcion')->label('Nota')->columnSpanFull()->inlineLabel(false)->disabled($isEditing),
-                        Select::make('personal')
-                            ->label('Abogado(s) asignado(s)')
-                            ->relationship(
-                                'personal',
-                                'nombres',
-                                modifyQueryUsing: fn ($query) => $query->where('profesion', 'Abogado'),
-                            )
-                            ->getOptionLabelFromRecordUsing(fn ($record) => $record->nombre_completo)
-                            ->multiple()
-                            ->searchable()
-                            ->preload()
-                            ->disabled($isEditing),
-                        DatePicker::make('fecha_inicio')->required()->default(now())->disabled($isEditing),
-                        TextInput::make('duracion_meses')
-                            ->label('Duración del proceso (meses)')
-                            ->numeric()
-                            ->integer()
-                            ->minValue(1)
-                            ->disabled($isEditing),
-                        DatePicker::make('fecha_fin')->label('Fecha estimada de fin (aprox.)')->disabled($isEditing),
                     ])
                     ->columns(['default' => 1, 'lg' => 2])
                     ->columnSpanFull(),
