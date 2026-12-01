@@ -1,4 +1,4 @@
-{{-- Pagos › Ver pagos (ver Pages\VerPagos). --}}
+{{-- Pagos › Resumen de pagos (ver Pages\VerPagos). --}}
 @php $bs = fn ($m) => \App\Filament\Admin\Support\ResumenPago::bs((float) $m); @endphp
 
 <x-filament-panels::page>

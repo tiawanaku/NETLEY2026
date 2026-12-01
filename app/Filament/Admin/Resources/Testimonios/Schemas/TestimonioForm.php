@@ -19,6 +19,7 @@ class TestimonioForm
             ->columns(1)
             ->components([
                 TextInput::make('nombre')
+                    ->nombrePropio()
                     ->required(),
                 Textarea::make('testimonio')
                     ->required(),

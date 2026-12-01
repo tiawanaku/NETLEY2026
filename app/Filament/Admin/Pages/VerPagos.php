@@ -15,7 +15,7 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
 
 /**
- * Pagos › Ver pagos: el listado de clientes ejecutivos; al elegir uno se
+ * Pagos › Resumen de pagos: el listado de clientes ejecutivos; al elegir uno se
  * ve su "Resumen de pago" por cada proceso (iguala, patrocinio HiH, iguala
  * Netley, anticipo, saldo y plan de pagos cobrado), con Imprimir. Los
  * resúmenes por gestión, mes y abogado siguen en su propia página
@@ -28,7 +28,7 @@ class VerPagos extends Page
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBanknotes;
 
-    protected static ?string $navigationLabel = 'Ver pagos';
+    protected static ?string $navigationLabel = 'Resumen de pagos';
 
     protected static \UnitEnum|string|null $navigationGroup = 'Pagos';
 
@@ -45,12 +45,12 @@ class VerPagos extends Page
 
     public function getTitle(): string
     {
-        return $this->cliente ? 'Resumen de pago' : 'Ver pagos';
+        return $this->cliente ? 'Resumen de pago' : 'Resumen de pagos';
     }
 
     protected function migas(): array
     {
-        return [['Pagos'], ['Ver pagos']];
+        return [['Pagos'], ['Resumen de pagos']];
     }
 
     /** @return Collection<int, array> Un resumen por proceso del cliente, el más nuevo primero. */

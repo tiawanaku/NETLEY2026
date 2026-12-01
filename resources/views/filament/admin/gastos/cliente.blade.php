@@ -1,11 +1,11 @@
-{{-- Gastos judiciales de un cliente (ver Pages\RegistrarGastos). --}}
+{{-- Gastos judiciales de un cliente (ver Pages/RegistrarGastos y, solo lectura, Pages/VerGastosCliente). --}}
 @php
     $cliente = $this->cliente;
     $movs = $this->movimientos;
     $bs = fn (float $m) => \App\Filament\Admin\Pages\RegistrarGastos::bs($m);
     $caja = (float) $movs->where('tipo', 'caja_chica')->sum('monto');
     $gastos = (float) $movs->where('tipo', 'gasto')->sum('monto');
-    $puedeEliminar = (bool) auth()->user()?->puede('eliminar');
+    $puedeEliminar = (bool) auth()->user()?->puede('eliminar') && ! $this->soloLectura();
 @endphp
 
 <div class="netley-pago-elegido">
@@ -34,7 +34,7 @@
 
 <div class="netley-lseg-tabla">
     @if ($movs->isEmpty())
-        <p class="netley-lseg-vacio">Sin gastos judiciales todavía. Usa "Registrar ingreso o gasto".</p>
+        <p class="netley-lseg-vacio">Sin gastos judiciales todavía.{{ $this->soloLectura() ? '' : ' Regístralos con el formulario de arriba.' }}</p>
     @else
         <table>
             <thead>

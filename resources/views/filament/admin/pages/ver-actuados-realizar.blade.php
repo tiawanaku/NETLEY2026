@@ -36,7 +36,11 @@
                                 <td>{{ $a->caso?->cliente?->nombre_completo ?? '—' }}</td>
                                 <td>{{ $this::nurej($a->caso) }}</td>
                                 <td>
-                                    <x-filament::button size="xs" color="gray" tag="a" :href="$this->urlCaso($a)" icon="heroicon-m-eye">Ver</x-filament::button>
+                                    <div class="netley-var-botones">
+                                        <x-filament::button size="xs" color="success" icon="heroicon-m-pencil-square"
+                                            wire:click="mountAction('registrarInforme', { actuado: {{ $a->id }} })">Registrar informe</x-filament::button>
+                                        <x-filament::button size="xs" color="gray" tag="a" :href="$this->urlCaso($a)" icon="heroicon-m-eye">Ver</x-filament::button>
+                                    </div>
                                 </td>
                             </tr>
                         @endforeach

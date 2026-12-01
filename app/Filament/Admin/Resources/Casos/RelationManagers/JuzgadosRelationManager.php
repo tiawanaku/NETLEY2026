@@ -4,7 +4,6 @@ namespace App\Filament\Admin\Resources\Casos\RelationManagers;
 
 use App\Filament\Admin\Support\CamposTelefono;
 use Filament\Actions\Action;
-use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
@@ -19,7 +18,33 @@ use Filament\Tables\Table;
 
 class JuzgadosRelationManager extends RelationManager
 {
+    use Concerns\ConActuadosDeInstancia;
+
     protected static string $relationship = 'juzgados';
+
+    protected static function tipoInstancia(): string
+    {
+        return 'juzgado';
+    }
+
+    protected static function sinRegistros(): string
+    {
+        return 'Sin juzgados registrados.';
+    }
+
+    protected static function etiquetaInstancia(\Illuminate\Database\Eloquent\Model $registro): string
+    {
+        return \App\Filament\Admin\Support\EtapasProceso::etiquetaJuzgado($registro);
+    }
+
+    protected static function detallesInstancia(\Illuminate\Database\Eloquent\Model $registro): array
+    {
+        return array_filter([
+            'Juez' => $registro->nombre_juez,
+            'Secretaria' => $registro->secretaria,
+            'Estado' => $registro->vigente ? 'Vigente' : 'No vigente',
+        ], fn ($v) => filled($v));
+    }
 
     protected static ?string $title = 'Juzgados';
 
@@ -57,7 +82,7 @@ class JuzgadosRelationManager extends RelationManager
 
     public function table(Table $table): Table
     {
-        return $table
+        return $this->conActuados($table)
             ->recordTitleAttribute('juzgado_num')
             ->columns([
                 TextColumn::make('juzgado_num')->label('Juzgado'),
@@ -65,7 +90,8 @@ class JuzgadosRelationManager extends RelationManager
                 TextColumn::make('num_caso'),
                 IconColumn::make('vigente')->boolean(),
             ])
-            ->headerActions([CreateAction::make()])
+            // Sin botón Nuevo (a pedido): se cargan desde Datos del proceso.
+            ->headerActions([])
             ->modifyUngroupedRecordActionsUsing(fn ($action) => $action->button())
             ->recordActions([
                 Action::make('ver')

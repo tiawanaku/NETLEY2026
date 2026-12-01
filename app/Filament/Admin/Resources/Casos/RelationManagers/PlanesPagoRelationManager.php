@@ -192,7 +192,7 @@ class PlanesPagoRelationManager extends RelationManager
                     }),
             ])
             ->modifyUngroupedRecordActionsUsing(fn ($action) => $action->button())
-            // Botones alineados a la izquierda: "Realizar pago" queda justo debajo
+            // Botones alineados a la izquierda: "Registrar pago" queda justo debajo
             // de "Imprimir recibo" (no al otro extremo de la columna).
             ->recordActionsAlignment('start')
             ->recordActions([
@@ -201,7 +201,7 @@ class PlanesPagoRelationManager extends RelationManager
                 // última cuota debe cubrir todo lo que falte. Si el monto es
                 // distinto al asignado, el resto de cuotas se recalcula solo.
                 Action::make('realizarPago')
-                    ->label('Realizar pago')
+                    ->label('Registrar pago')
                     ->icon('heroicon-o-banknotes')
                     ->color('success')
                     ->visible(fn (PlanPago $record) => $record->estado === EstadoCuota::Pendiente)

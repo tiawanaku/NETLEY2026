@@ -18,6 +18,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 
@@ -37,6 +38,14 @@ use Illuminate\Support\HtmlString;
  */
 class SeguimientoProceso
 {
+    /**
+     * Marcas de la navegación con Enter (resources/js/filament/enter-navigation.js):
+     * Enter salta al siguiente campo vacío y, al final, al botón Guardar.
+     */
+    protected const ENTER_CAMPO = ['data-enter-nav' => 'true'];
+
+    protected const ENTER_SELECT = ['data-enter-nav-field' => 'true'];
+
     public const ACTUADOS = [
         'Seguimiento', 'Notificación', 'Informe', 'Memorial', 'Fotocopias',
         'Audiencia', 'Resolución / decreto', 'Revisión de expediente', 'Reunión con el cliente',
@@ -103,6 +112,7 @@ class SeguimientoProceso
                 ->options(fn () => EtapasProceso::opciones($caso))
                 ->default($ultimo?->etapa_proceso)
                 ->searchable()
+                ->extraAttributes(self::ENTER_SELECT)
                 ->disabled(! self::puedeCambiarEtapa())
                 ->helperText(self::puedeCambiarEtapa() ? null : 'Para cambiar la etapa pide permiso a administración.'),
             $conInstancia ? Select::make('instancia')
@@ -110,13 +120,15 @@ class SeguimientoProceso
                 ->options(fn () => self::opcionesInstancia($caso))
                 ->default(fn () => self::instanciaPorDefecto($caso))
                 ->required()
+                ->extraAttributes(self::ENTER_SELECT)
                 ->searchable() : null,
         ])));
     }
 
     protected static function selectActuado(string $nombre = 'tipo'): Select
     {
-        return Select::make($nombre)->options(array_combine(self::ACTUADOS, self::ACTUADOS))->required()->native(false);
+        return Select::make($nombre)->options(array_combine(self::ACTUADOS, self::ACTUADOS))->required()->native(false)
+            ->extraAttributes(self::ENTER_SELECT);
     }
 
     protected static function selectResponsable(Caso $caso): Select
@@ -125,6 +137,7 @@ class SeguimientoProceso
             ->options(fn () => self::opcionesPersonal($caso))
             ->default(fn () => self::personalPorDefecto($caso))
             ->searchable()
+            ->extraAttributes(self::ENTER_SELECT)
             ->required();
     }
 
@@ -148,9 +161,9 @@ class SeguimientoProceso
                 ])
                 ->schema([
                     self::selectActuado(),
-                    TextInput::make('detalle')->maxLength(500),
-                    DatePicker::make('fecha'),
-                    TimePicker::make('hora')->seconds(false),
+                    TextInput::make('detalle')->maxLength(500)->extraInputAttributes(self::ENTER_CAMPO),
+                    DatePicker::make('fecha')->extraInputAttributes(self::ENTER_CAMPO),
+                    TimePicker::make('hora')->seconds(false)->extraInputAttributes(self::ENTER_CAMPO),
                     Toggle::make('alarma')->onColor('danger'),
                     self::selectResponsable($caso),
                 ])
@@ -164,39 +177,52 @@ class SeguimientoProceso
     }
 
     /** Formulario "Registrar actuados realizados" (informe). */
-    public static function formularioInforme(Caso $caso): array
+    /**
+     * Cada actuado es una tarjeta: arriba la ficha del actuado SOLICITADO
+     * (solo lectura) y debajo lo que se está llenando como INFORME.
+     * $soloUno: el informe de un único actuado (desde "Ver actuados a
+     * realizar"): sin agregar ni quitar tarjetas.
+     */
+    public static function formularioInforme(Caso $caso, bool $soloUno = false): array
     {
         return [
             self::camposCabecera($caso, conInstancia: false),
             Placeholder::make('actuados_titulo')
                 ->hiddenLabel()
-                ->content(new HtmlString('<strong>Actuados realizados</strong> <span style="color:rgb(107 114 128);font-size:.85em;">· cada fila es un actuado pendiente: anota qué se hizo. Marca "Pendiente" si hay que volver a hacerlo (pasa a Requerimientos pendientes) y "Alarma" para recordarlo. Quitar una fila solo la deja sin informar hoy.</span>')),
+                ->content(new HtmlString('<strong>Actuados realizados</strong> <span style="color:rgb(107 114 128);font-size:.85em;">· arriba de cada tarjeta, el actuado solicitado; debajo, anota qué se hizo. Marca "Pendiente" si hay que volver a hacerlo (pasa a Requerimientos pendientes) y "Alarma" para recordarlo.'.($soloUno ? '' : ' Quitar una tarjeta solo la deja sin informar hoy.').'</span>')),
             Repeater::make('actuados')
                 ->hiddenLabel()
-                ->table([
-                    TableColumn::make('Solicitado')->width('13rem'),
-                    TableColumn::make('Fecha')->markAsRequired()->width('9.5rem'),
-                    TableColumn::make('Hora')->width('6.5rem'),
-                    TableColumn::make('Actuado')->markAsRequired()->width('10rem'),
-                    TableColumn::make('Detalle')->markAsRequired(),
-                    TableColumn::make('Responsable')->markAsRequired()->width('11rem'),
-                    TableColumn::make('Pendiente')->width('5.5rem'),
-                    TableColumn::make('Alarma')->width('5rem'),
-                ])
                 ->schema([
                     Hidden::make('origen_id'),
-                    Textarea::make('solicitado')->rows(2)->disabled()->dehydrated(false)->placeholder('Nuevo (no estaba solicitado)'),
-                    DatePicker::make('fecha')->default(now()->toDateString())->required(),
-                    TimePicker::make('hora')->seconds(false),
-                    self::selectActuado(),
-                    TextInput::make('detalle')->required()->maxLength(500),
-                    self::selectResponsable($caso),
-                    Toggle::make('pendiente')->onColor('warning'),
-                    Toggle::make('alarma')->onColor('danger'),
+                    // Vista del actuado solicitado.
+                    Placeholder::make('vista_solicitado')
+                        ->hiddenLabel()
+                        ->content(fn (Get $get) => view('filament.admin.casos.ficha-solicitado', [
+                            'actuado' => filled($get('origen_id'))
+                                ? $caso->actuados()->solicitados()->with(['personal', 'informes.personal'])->find($get('origen_id'))
+                                : null,
+                        ]))
+                        ->columnSpanFull(),
+                    // Lo que se está llenando como informe.
+                    Placeholder::make('informe_titulo')
+                        ->hiddenLabel()
+                        ->content(new HtmlString('<span class="netley-inf-titulo">Informe</span>'))
+                        ->columnSpanFull(),
+                    // Fecha y hora del equipo (resources/js/filament/ahora-local.js), editables.
+                    DatePicker::make('fecha')->label('Fecha')->required()->extraInputAttributes([...self::ENTER_CAMPO, 'data-ahora' => 'fecha']),
+                    TimePicker::make('hora')->label('Hora')->seconds(false)->extraInputAttributes([...self::ENTER_CAMPO, 'data-ahora' => 'hora']),
+                    self::selectActuado()->label('Actuado'),
+                    self::selectResponsable($caso)->label('Responsable'),
+                    TextInput::make('detalle')->label('Detalle (qué se hizo)')->required()->maxLength(500)->columnSpanFull()->extraInputAttributes(self::ENTER_CAMPO),
+                    Toggle::make('pendiente')->label('Pendiente')->onColor('warning'),
+                    Toggle::make('alarma')->label('Alarma')->onColor('danger'),
                 ])
+                ->columns(['default' => 1, 'md' => 2, 'xl' => 4])
+                ->itemLabel(fn (array $state): string => filled($state['origen_id'] ?? null) ? 'Actuado solicitado' : 'Actuado realizado (no estaba solicitado)')
                 ->default([])
-                ->itemNumbers()
                 ->reorderable(false)
+                ->addable(! $soloUno)
+                ->deletable(! $soloUno)
                 ->addActionLabel('Agregar actuado realizado no solicitado +')
                 ->columnSpanFull(),
         ];
@@ -206,28 +232,25 @@ class SeguimientoProceso
      * Precarga del informe: fecha, etapa automáticas (fillForm() reemplaza
      * los default() de los campos) y una fila por actuado pendiente.
      */
-    public static function datosInforme(Caso $caso): array
+    public static function datosInforme(Caso $caso, ?int $soloActuado = null): array
     {
         return [
             'fecha_seguimiento' => now()->toDateString(),
             'etapa_proceso' => self::ultimo($caso)?->etapa_proceso,
-            'actuados' => self::pendientesParaInforme($caso),
+            'actuados' => self::pendientesParaInforme($caso, $soloActuado),
         ];
     }
 
     /** Una fila de informe por actuado pendiente (con su solicitado como referencia). */
-    public static function pendientesParaInforme(Caso $caso): array
+    public static function pendientesParaInforme(Caso $caso, ?int $soloActuado = null): array
     {
         return $caso->actuados()->pendientes()->with(['personal', 'informes'])
+            ->when($soloActuado, fn ($q) => $q->whereKey($soloActuado))
             ->orderByRaw('fecha is null')->orderBy('fecha')->orderBy('hora')->orderBy('id')->get()
             ->map(fn (ActuadoCaso $a) => [
                 'origen_id' => $a->id,
-                'solicitado' => collect([
-                    trim(($a->cuando ? $a->cuando.' · ' : '').$a->tipo.($a->instancia ? ' ('.$a->instancia.')' : '')),
-                    $a->detalle,
-                    $a->informes->last()?->pendiente ? 'Último informe: '.$a->informes->last()->detalle : null,
-                ])->filter()->join("\n"),
-                'fecha' => now()->toDateString(),
+                // Vacías: las llena el navegador con la fecha y hora del equipo.
+                'fecha' => null,
                 'hora' => null,
                 'tipo' => $a->tipo,
                 'detalle' => null,
@@ -272,6 +295,20 @@ class SeguimientoProceso
             .(! empty($a['pendiente']) ? ' (pendiente)' : ''));
 
         return $lineas->isEmpty() ? $titulo : $titulo."\n".$lineas->join("\n");
+    }
+
+    /**
+     * "Actualizar etapa del proceso": un registro propio (tipo "etapa", sin
+     * actuados) que pasa a ser el último y, por eso, la etapa actual.
+     */
+    public static function actualizarEtapa(Caso $caso, string $etapa): SeguimientoCaso
+    {
+        return $caso->seguimientos()->create([
+            ...self::datosRegistro($caso, ['etapa_proceso' => $etapa, 'fecha_seguimiento' => now()->toDateString()], 'etapa'),
+            'instancia' => self::ultimo($caso)?->instancia,
+            'tipo_actuacion' => 'Etapa',
+            'observaciones' => 'Etapa del proceso actualizada: '.$etapa,
+        ]);
     }
 
     public static function guardarSeguimiento(Caso $caso, array $data): SeguimientoCaso

@@ -2,7 +2,6 @@
 
 namespace App\Filament\Admin\Resources\Casos\RelationManagers;
 
-use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -16,7 +15,32 @@ use Filament\Tables\Table;
 
 class OtrosSeguimientosRelationManager extends RelationManager
 {
+    use Concerns\ConActuadosDeInstancia;
+
     protected static string $relationship = 'otrosSeguimientos';
+
+    protected static function tipoInstancia(): string
+    {
+        return 'otros';
+    }
+
+    protected static function sinRegistros(): string
+    {
+        return 'Sin otras instancias registradas.';
+    }
+
+    protected static function etiquetaInstancia(\Illuminate\Database\Eloquent\Model $registro): string
+    {
+        return \App\Filament\Admin\Support\EtapasProceso::etiquetaOtra($registro);
+    }
+
+    protected static function detallesInstancia(\Illuminate\Database\Eloquent\Model $registro): array
+    {
+        return array_filter([
+            'Contacto' => $registro->nombre_contacto,
+            'Teléfono' => $registro->numero_contacto,
+        ], fn ($v) => filled($v));
+    }
 
     protected static ?string $title = 'Otras instancias';
 
@@ -35,14 +59,15 @@ class OtrosSeguimientosRelationManager extends RelationManager
 
     public function table(Table $table): Table
     {
-        return $table
+        return $this->conActuados($table)
             ->recordTitleAttribute('nombre_instancia')
             ->columns([
                 TextColumn::make('nombre_instancia')->label('Instancia'),
                 TextColumn::make('nombre_contacto'),
                 TextColumn::make('num_caso'),
             ])
-            ->headerActions([CreateAction::make()])
+            // Sin botón Nuevo (a pedido): se cargan desde Datos del proceso.
+            ->headerActions([])
             ->modifyUngroupedRecordActionsUsing(fn ($action) => $action->button())
             ->recordActions([
                 ViewAction::make(),

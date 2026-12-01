@@ -72,6 +72,16 @@ class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::BODY_END,
                 fn (): HtmlString => new HtmlString('<script>'.File::get(resource_path('js/filament/enter-navigation.js')).'</script>'),
             )
+            // Fecha y hora del equipo en los campos marcados data-ahora.
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn (): HtmlString => new HtmlString('<script>'.File::get(resource_path('js/filament/ahora-local.js')).'</script>'),
+            )
+            // Datos personales con mayúscula inicial (ver Support\NombrePropio).
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn (): HtmlString => new HtmlString('<script>'.File::get(resource_path('js/filament/nombre-propio.js')).'</script>'),
+            )
             // Lista desplegable del campo Ciudad (CampoCiudad): en el <head>
             // para quedar registrada antes de que arranque Alpine.
             ->renderHook(

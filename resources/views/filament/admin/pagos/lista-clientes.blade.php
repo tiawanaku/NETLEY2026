@@ -18,7 +18,7 @@
     </x-filament::input.wrapper>
 </div>
 
-<div class="netley-lseg-tabla">
+<div class="netley-lseg-tabla netley-lseg-tabla--normal">
     @if ($clientes->isEmpty())
         <p class="netley-lseg-vacio">
             {{ filled(trim($busqueda)) ? 'Ningún cliente coincide con "'.trim($busqueda).'".' : 'Todavía no hay clientes ejecutivos.' }}
@@ -40,7 +40,7 @@
                 @foreach ($clientes as $c)
                     <tr wire:key="cli-{{ $c->id }}" class="netley-fila-clic" wire:click="elegirCliente({{ $c->id }})">
                         <td class="netley-lseg-id">ID {{ $c->id }}</td>
-                        <td><strong>{{ $c->nombre_completo }}</strong></td>
+                        <td>{{ $c->nombre_completo }}</td>
                         <td>{{ $c->ci ?: '—' }}</td>
                         <td>{{ $c->telefono ?: ($c->whatsapp ?: '—') }}</td>
                         <td>{{ $c->casos_count }}</td>

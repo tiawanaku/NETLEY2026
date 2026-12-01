@@ -31,9 +31,9 @@ class PagoResource extends Resource
     }
 
     /**
-     * Fuera del menú: el grupo Pagos ahora es Registrar pagos, Ver pagos y
+     * Fuera del menú: el grupo Pagos ahora es Registrar pagos, Resumen de pagos y
      * Ver pagos anulados. Este resumen por gestión, mes y abogado se abre
-     * desde Ver pagos (botón "Resumen por gestión, mes y abogado").
+     * desde Resumen de pagos (botón "Resumen por gestión, mes y abogado").
      */
     public static function shouldRegisterNavigation(): bool
     {

@@ -15,7 +15,7 @@
         </div>
 
         @forelse ($this->casos as $caso)
-            {{-- Plan de pagos del caso: la misma tabla de su pestaña Pagos (historial + "Realizar pago"). --}}
+            {{-- Plan de pagos del caso: la misma tabla de su pestaña Pagos (historial + "Registrar pago"). --}}
             <div class="netley-pago-caso" wire:key="nuevo-pago-caso-{{ $caso->id }}">
                 <div class="netley-pago-caso-titulo">
                     <a href="{{ \App\Filament\Admin\Resources\Casos\CasoResource::getUrl('edit', ['record' => $caso]) }}">Caso N° {{ $caso->id }}</a>

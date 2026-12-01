@@ -309,7 +309,7 @@ class CasoActions
     public static function realizarPago(): Action
     {
         return Action::make('realizarPago')
-            ->label('Realizar pago')
+            ->label('Registrar pago')
             ->icon('heroicon-o-banknotes')
             ->color('success')
             ->visible(fn (Caso $record) => $record->planesPago()->where('estado', 'pendiente')->exists())

@@ -6,7 +6,7 @@ use App\Models\Caso;
 use App\Models\Pago;
 
 /**
- * "Resumen de pago" de un caso (Pagos › Ver pagos y su PDF): datos del
+ * "Resumen de pago" de un caso (Pagos › Resumen de pagos y su PDF): datos del
  * proceso, iguala profesional, patrocinio HiH, iguala Netley, anticipo y
  * saldo, y el plan de pagos ya cobrado (N° recibo, cuota, fecha, monto y
  * saldo restante después de cada pago). Solo recibos vigentes.

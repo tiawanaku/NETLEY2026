@@ -121,9 +121,9 @@ class CasoForm
                         Repeater::make('contraparte')
                             ->hiddenLabel()
                             ->schema([
-                                TextInput::make('nombre')->label('Nombre completo')->maxLength(255),
+                                TextInput::make('nombre')->label('Nombre completo')->maxLength(255)->nombrePropio(),
                                 TextInput::make('ci')->label('CI')->maxLength(30),
-                                TextInput::make('abogado')->label('Abogado')->maxLength(255),
+                                TextInput::make('abogado')->label('Abogado')->maxLength(255)->nombrePropio(),
                                 TextInput::make('telefono')->label('Teléfono')->tel()->maxLength(30),
                             ])
                             ->columns(['default' => 1, 'md' => 2, 'xl' => 4])

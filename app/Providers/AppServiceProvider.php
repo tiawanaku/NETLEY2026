@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Models\Pago;
 use App\Observers\PagoObserver;
+use App\Support\NombrePropio;
+use Filament\Forms\Components\TextInput;
 use Filament\Tables\Table;
 use Illuminate\Support\ServiceProvider;
 
@@ -34,5 +36,18 @@ class AppServiceProvider extends ServiceProvider
             ->selectable(false)
             ->paginated([50])
             ->defaultPaginationPageOption(50));
+
+        // Datos personales en "Nombre Propio" en todo el panel (ver
+        // Support\NombrePropio). ->nombrePropio() para casos puntuales.
+        TextInput::macro('nombrePropio', function (): TextInput {
+            /** @var TextInput $this */
+            return NombrePropio::configurar($this);
+        });
+
+        TextInput::configureUsing(function (TextInput $campo): void {
+            if (NombrePropio::esCampo($campo->getName())) {
+                NombrePropio::configurar($campo);
+            }
+        });
     }
 }

@@ -131,20 +131,40 @@ class EtapasProceso
         $lista = collect();
 
         foreach ($caso->fiscalias()->orderByDesc('vigente')->get() as $f) {
-            $lista->push('Fiscalía'.($f->fiscalia_num ? ' '.$f->fiscalia_num : '').($f->num_caso ? ' — caso '.$f->num_caso : ''));
+            $lista->push(self::etiquetaFiscalia($f));
         }
 
         foreach ($caso->juzgados()->orderByDesc('vigente')->get() as $j) {
-            $lista->push('Juzgado'.($j->juzgado_num ? ' '.$j->juzgado_num : '').($j->num_caso ? ' — caso '.$j->num_caso : ''));
+            $lista->push(self::etiquetaJuzgado($j));
         }
 
         foreach ($caso->otrosSeguimientos as $o) {
-            $lista->push(($o->nombre_instancia ?: 'Otra instancia').($o->num_caso ? ' — caso '.$o->num_caso : ''));
+            $lista->push(self::etiquetaOtra($o));
         }
 
         $lista = $lista->map(fn ($v) => trim($v))->unique()->values();
 
         return $lista->combine($lista)->all();
+    }
+
+    /*
+     * Texto de cada instancia tal como se guarda en ActuadoCaso::instancia;
+     * con él se agrupan los actuados bajo su fiscalía / juzgado / otra
+     * instancia en Datos judiciales (ver ConActuadosDeInstancia).
+     */
+    public static function etiquetaFiscalia(\App\Models\Fiscalia $f): string
+    {
+        return trim('Fiscalía'.($f->fiscalia_num ? ' '.$f->fiscalia_num : '').($f->num_caso ? ' — caso '.$f->num_caso : ''));
+    }
+
+    public static function etiquetaJuzgado(\App\Models\Juzgado $j): string
+    {
+        return trim('Juzgado'.($j->juzgado_num ? ' '.$j->juzgado_num : '').($j->num_caso ? ' — caso '.$j->num_caso : ''));
+    }
+
+    public static function etiquetaOtra(\App\Models\OtroSeguimiento $o): string
+    {
+        return trim(($o->nombre_instancia ?: 'Otra instancia').($o->num_caso ? ' — caso '.$o->num_caso : ''));
     }
 
     /** Instancia vigente (la que hoy lleva el caso), en texto. */

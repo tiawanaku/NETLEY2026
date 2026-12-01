@@ -38,7 +38,7 @@ class SeguimientosRelationManager extends RelationManager
 {
     protected static string $relationship = 'actuados';
 
-    protected static ?string $title = 'Seguimiento del proceso';
+    protected static ?string $title = 'Etapa del proceso';
 
     protected static ?string $modelLabel = 'actuado';
 
@@ -49,6 +49,13 @@ class SeguimientosRelationManager extends RelationManager
     }
 
     /** Tras guardar: vuelve a la lista de donde vino, si vino de una. */
+    /** Actuado eliminado desde Fiscalías / Juzgados / Otras instancias: refresca las fichas. */
+    #[\Livewire\Attributes\On('netley-actuados-actualizados')]
+    public function refrescarActuados(): void
+    {
+        // Solo re-renderiza.
+    }
+
     protected function volver(array $arguments): void
     {
         match ($arguments['volver'] ?? null) {
@@ -68,17 +75,62 @@ class SeguimientosRelationManager extends RelationManager
             ->emptyState(new HtmlString(''))
             ->columns([])
             ->headerActions([
+                // Cambia la etapa sin registrar actuados (la barra de etapas
+                // de arriba muestra la nueva). Procuradoras: solo con permiso.
+                Action::make('actualizarEtapa')
+                    ->label('Actualizar etapa del proceso')
+                    ->icon('heroicon-o-arrow-path')
+                    ->color('warning')
+                    ->visible(fn () => SeguimientoProceso::puedeCambiarEtapa())
+                    ->modalHeading('Actualizar etapa del proceso')
+                    ->modalWidth(Width::Medium)
+                    ->schema(fn () => [
+                        \Filament\Forms\Components\Select::make('etapa_proceso')
+                            ->label('Etapa del proceso')
+                            ->options(EtapasProceso::opciones($this->caso()))
+                            ->default(SeguimientoProceso::ultimo($this->caso())?->etapa_proceso)
+                            ->searchable()
+                            ->required(),
+                    ])
+                    ->modalSubmitActionLabel('Guardar')
+                    ->modalCancelActionLabel('Cancelar')
+                    ->action(function (array $data): void {
+                        if ($data['etapa_proceso'] === SeguimientoProceso::ultimo($this->caso())?->etapa_proceso) {
+                            Notification::make()->title('La etapa no cambió')->info()->send();
+
+                            return;
+                        }
+
+                        SeguimientoProceso::actualizarEtapa($this->caso(), $data['etapa_proceso']);
+                        Notification::make()->title('Etapa del proceso actualizada')->success()->send();
+                    }),
                 Action::make('registrarSeguimiento')
                     ->label('Registrar actuados')
                     ->icon('heroicon-o-plus')
                     ->modalHeading('Registrar actuados')
                     ->modalWidth(Width::SevenExtraLarge)
-                    ->schema(fn () => SeguimientoProceso::formularioSeguimiento($this->caso()))
-                    ->modalSubmitActionLabel('Guardar')
+                    ->schema(fn () => [
+                        ...SeguimientoProceso::formularioSeguimiento($this->caso()),
+                        \Filament\Schemas\Components\View::make('filament.admin.casos.confirmar-guardar')
+                            ->viewData(['mensaje' => '¿Guardar los actuados registrados?']),
+                    ])
+                    // Guardar pide confirmación (Sí a la izquierda, No a la
+                    // derecha); "Sí" envía el formulario. Con Enter: los
+                    // campos avanzan solos hasta Guardar, y Enter otra vez
+                    // abre la confirmación con "Sí" enfocado.
+                    ->modalSubmitAction(false)
+                    ->extraModalFooterActions([
+                        Action::make('guardarConConfirmacion')
+                            ->label('Guardar')
+                            ->color('primary')
+                            ->extraAttributes(['data-enter-submit' => 'true'])
+                            ->alpineClickHandler("\$dispatch('netley-confirmar-guardar')"),
+                    ])
                     ->modalCancelActionLabel('Cancelar')
                     ->action(function (array $data, array $arguments): void {
                         SeguimientoProceso::guardarSeguimiento($this->caso(), $data);
                         Notification::make()->title('Actuados registrados')->success()->send();
+                        $this->dispatch('netley-actuados-actualizados');
                         $this->volver($arguments);
                     }),
                 Action::make('registrarInforme')
@@ -94,6 +146,7 @@ class SeguimientosRelationManager extends RelationManager
                     ->action(function (array $data, array $arguments): void {
                         SeguimientoProceso::guardarInforme($this->caso(), $data);
                         Notification::make()->title('Actuados realizados registrados')->success()->send();
+                        $this->dispatch('netley-actuados-actualizados');
                         $this->volver($arguments);
                     }),
             ]);

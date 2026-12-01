@@ -58,10 +58,16 @@ trait ListaSeguimientoCasos
         $this->seleccionados = [];
     }
 
-    /** "Ver": Datos judiciales del caso con el formulario abierto. */
+    /** "Registrar": Datos judiciales del caso con el formulario abierto. */
+    public function urlRegistrar(Caso $caso): string
+    {
+        return $this->urlVer($caso).'&seguimiento='.$this->modo();
+    }
+
+    /** "Ver": Datos judiciales del caso, solo para consultar (sin formulario). */
     public function urlVer(Caso $caso): string
     {
-        return CasoResource::getUrl('edit', ['record' => $caso]).'?relation=2&seguimiento='.$this->modo();
+        return CasoResource::getUrl('edit', ['record' => $caso]).'?relation=2';
     }
 
     public static function tipoProceso(Caso $caso): string

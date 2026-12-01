@@ -12,7 +12,7 @@ use Livewire\WithPagination;
 /**
  * Listado de clientes ejecutivos (clientes con al menos un caso) con el
  * mismo cuadro de búsqueda de Registrar pagos (nombre, apellido, CI o
- * teléfono). Lo usan Pagos › Registrar pagos y Pagos › Ver pagos: al
+ * teléfono). Lo usan Pagos › Registrar pagos y Pagos › Resumen de pagos: al
  * elegir un cliente, cada página muestra lo suyo (plan de pagos para
  * cobrar, o el resumen de pago). Vista: filament.admin.pagos.lista-clientes.
  */

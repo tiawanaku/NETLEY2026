@@ -10,7 +10,6 @@
     $dias = $proximo?->fecha ? (int) now()->startOfDay()->diffInDays($proximo->fecha, false) : null;
     $vencidas = $pendientes->filter(fn ($a) => $a->vencido)->count();
     $masAntiguo = $pendientes->first();
-    $punto = fn (bool $lleno, string $tipo) => '<span class="netley-punto netley-punto--'.$tipo.($lleno ? ' is-on' : '').'" title="'.($lleno ? 'Sí' : 'No').'"></span>';
     $fichaFs = function (?\App\Models\DocumentoCliente $doc) {
         return $doc ? route('admin.documentos-caso.ver', $doc) : null;
     };
@@ -19,8 +18,7 @@
 {{-- Un encabezado propio reemplaza al de la tabla: título y botones van aquí. --}}
 <div class="fi-ta-header fi-ta-header-adaptive-actions-position">
     <div>
-        <h3 class="fi-ta-header-heading">Seguimiento del proceso</h3>
-        <p class="fi-ta-header-description">Actuados a realizar y actuados realizados del caso.</p>
+        <h3 class="fi-ta-header-heading">Etapa del proceso</h3>
     </div>
     @if (count($acciones))
         <div class="fi-ta-actions fi-align-start fi-wrapped">
@@ -99,69 +97,5 @@
         </button>
     </div>
 
-    {{-- Actuados por instancia: cada bloque es un solicitado con sus informes. --}}
-    @foreach (\App\Models\ActuadoCaso::INSTANCIAS as $tipo => $etiqueta)
-        @php $lista = $bloques[$tipo]; @endphp
-        <div class="netley-seg-bloques">
-            <h4 class="netley-seg-instancia">{{ mb_strtoupper($etiqueta) }}:</h4>
-            @if ($lista->isEmpty())
-                <p class="netley-seg-vacio">Sin actuados registrados.</p>
-            @else
-                <div class="netley-seg-tabla-wrap">
-                    <table class="netley-seg-tabla">
-                        <colgroup>
-                            <col style="width:6.5rem"><col style="width:6rem"><col style="width:4rem"><col style="width:8.5rem"><col><col style="width:9rem"><col style="width:5.5rem"><col style="width:4.5rem"><col style="width:2.5rem">
-                        </colgroup>
-                        <thead>
-                            <tr>
-                                <th></th><th>Fecha</th><th>Hora</th><th>Actuado</th><th>Detalle</th><th>Responsable</th><th class="netley-c">Pendiente</th><th class="netley-c">Alarma</th><th></th>
-                            </tr>
-                        </thead>
-                        @foreach ($lista as $a)
-                            <tbody class="netley-seg-bloque {{ $a->concluido ? '' : ($a->vencido ? 'is-vencido' : 'is-pendiente') }}">
-                                <tr>
-                                    <th>Solicitado</th>
-                                    <td>{{ $a->fecha?->format('d/m/Y') ?? '—' }}</td>
-                                    <td>{{ $a->hora_corta ?? '—' }}</td>
-                                    <td>{{ $a->tipo }}</td>
-                                    <td>
-                                        {{ $a->detalle ?? '—' }}
-                                        @if ($a->instancia && $tipo !== 'otros')
-                                            <span class="netley-seg-instancia-nombre">{{ $a->instancia }}</span>
-                                        @endif
-                                    </td>
-                                    <td>{{ $a->personal?->nombre_completo ?? '—' }}</td>
-                                    <td class="netley-c">{!! $punto(! $a->concluido, 'pendiente') !!}</td>
-                                    <td class="netley-c">{!! $punto($a->alarma, 'alarma') !!}</td>
-                                    <td class="netley-c" rowspan="{{ 1 + max(1, $a->informes->count()) }}">
-                                        @if ($puedeEliminar)
-                                            <button type="button" class="netley-seg-borrar" title="Eliminar este actuado y sus informes"
-                                                wire:click="mountAction('eliminarActuado', { actuado: {{ $a->id }} })">✕</button>
-                                        @endif
-                                    </td>
-                                </tr>
-                                @forelse ($a->informes as $inf)
-                                    <tr class="netley-seg-informe">
-                                        <th>Informe</th>
-                                        <td>{{ $inf->fecha?->format('d/m/Y') ?? '—' }}</td>
-                                        <td>{{ $inf->hora_corta ?? '—' }}</td>
-                                        <td>{{ $inf->tipo }}</td>
-                                        <td>{{ $inf->detalle ?? '—' }}</td>
-                                        <td>{{ $inf->personal?->nombre_completo ?? '—' }}</td>
-                                        <td class="netley-c">{!! $punto($inf->pendiente, 'pendiente') !!}</td>
-                                        <td class="netley-c">{!! $punto($inf->alarma, 'alarma') !!}</td>
-                                    </tr>
-                                @empty
-                                    <tr class="netley-seg-informe netley-seg-sin-informe">
-                                        <th>Informe</th>
-                                        <td colspan="7">{{ $a->concluido ? 'Concluido' : 'Falta registrar el informe' }}</td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        @endforeach
-                    </table>
-                </div>
-            @endif
-        </div>
-    @endforeach
+    {{-- Los actuados de cada instancia van en las tablas Fiscalías / Juzgados / Otras instancias, más abajo (ver el trait ConActuadosDeInstancia). --}}
 </div>

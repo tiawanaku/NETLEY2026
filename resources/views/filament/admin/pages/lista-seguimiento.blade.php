@@ -1,6 +1,6 @@
 {{--
     Seguimiento diario / Informe seguimiento diario (ver Concerns\ListaSeguimientoCasos).
-    "Ver" abre Datos judiciales del caso con el formulario ya abierto.
+    "Registrar" abre Datos judiciales del caso con el formulario ya abierto; "Ver" solo lo muestra.
 --}}
 @php
     $informe = $this->modo() === 'informe';
@@ -52,7 +52,11 @@
                             <td>{{ $this::tipoProceso($caso) }}</td>
                             <td>
                                 <div class="netley-lseg-ver">
-                                    <x-filament::button size="sm" :color="$informe ? 'success' : 'primary'" tag="a" :href="$this->urlVer($caso)" icon="heroicon-m-eye">
+                                    {{-- Registrar: abre el formulario; Ver: solo consulta el seguimiento del caso. --}}
+                                    <x-filament::button size="sm" :color="$informe ? 'success' : 'primary'" tag="a" :href="$this->urlRegistrar($caso)" icon="heroicon-m-pencil-square">
+                                        Registrar
+                                    </x-filament::button>
+                                    <x-filament::button size="sm" color="gray" tag="a" :href="$this->urlVer($caso)" icon="heroicon-m-eye">
                                         Ver
                                     </x-filament::button>
                                     <span class="netley-lseg-info">

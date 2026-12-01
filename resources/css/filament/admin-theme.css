@@ -877,3 +877,53 @@
 .netley-fila-clic { cursor: pointer; }
 .netley-fila-clic:hover td { background: rgb(243 244 246); }
 .dark .netley-fila-clic:hover td { background: rgb(255 255 255 / .05); }
+
+/* Pagos › lista de clientes: sin negrillas en las filas (a pedido). */
+.netley-lseg-tabla--normal td, .netley-lseg-tabla--normal .netley-lseg-id { font-weight: 400; }
+
+/* Confirmación antes de guardar en un modal (casos/confirmar-guardar.blade.php). */
+.netley-confirmar { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgb(17 24 39 / .45); padding: 1rem; }
+.netley-confirmar-caja { width: 100%; max-width: 24rem; background: #fff; border-radius: .75rem; box-shadow: 0 20px 40px rgb(0 0 0 / .25); padding: 1.5rem; text-align: center; }
+.dark .netley-confirmar-caja { background: rgb(31 41 55); }
+.netley-confirmar-icono { width: 2.5rem; height: 2.5rem; margin: 0 auto .75rem; color: var(--primary-600, #1a2537); }
+.netley-confirmar-texto { margin: 0 0 1.25rem; font-size: 1rem; font-weight: 600; }
+.netley-confirmar-botones { display: flex; gap: .75rem; justify-content: center; }
+.netley-confirmar-botones > * { min-width: 6rem; }
+
+/* Título de la instancia (JUZGADO / FISCALÍA / OTROS) y "Sin actuados" dentro de la tabla. */
+.netley-seg-tabla thead .netley-seg-titulo-fila th.netley-seg-instancia { color: rgb(35 63 148); font-weight: 700; font-size: .9rem; padding: .4rem .5rem; border-bottom: 2px solid rgb(35 63 148 / .25); }
+.dark .netley-seg-tabla thead .netley-seg-titulo-fila th.netley-seg-instancia { color: rgb(165 185 240); }
+.netley-seg-tabla td.netley-seg-vacio { text-align: center; font-style: italic; padding: .6rem .5rem; background: rgb(249 250 251); border-radius: .4rem; }
+.dark .netley-seg-tabla td.netley-seg-vacio { background: rgb(255 255 255 / .04); }
+
+/* Fiscalías / Juzgados / Otras instancias combinadas con sus actuados (casos/instancia-combinada). */
+.netley-actuados-instancia { padding: .25rem 1rem 1rem; }
+.netley-inst-grupo td { padding: 0; }
+.netley-inst-cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .55rem .75rem; margin-top: .6rem; border-radius: .5rem; background: rgb(35 63 148 / .07); border-left: 4px solid rgb(35 63 148); }
+.dark .netley-inst-cabecera { background: rgb(165 185 240 / .08); border-left-color: rgb(165 185 240); }
+.netley-inst-datos { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; }
+.netley-inst-nombre { font-size: .92rem; color: rgb(35 63 148); }
+.dark .netley-inst-nombre { color: rgb(165 185 240); }
+.netley-inst-dato { font-size: .8rem; }
+.netley-inst-dato > span { color: rgb(107 114 128); }
+.netley-inst-acciones { display: flex; gap: .4rem; flex-wrap: wrap; }
+.netley-inst-grupo .netley-seg-vacio { padding: .5rem; }
+
+/* Informe: ficha del actuado solicitado arriba de cada tarjeta (casos/ficha-solicitado). */
+.netley-sol { border: 1px solid rgb(35 63 148 / .25); border-left: 4px solid rgb(35 63 148); background: rgb(35 63 148 / .05); border-radius: .5rem; padding: .6rem .85rem; }
+.dark .netley-sol { background: rgb(165 185 240 / .07); border-color: rgb(165 185 240 / .3); border-left-color: rgb(165 185 240); }
+.netley-sol--nuevo { border-left-color: rgb(22 163 74); background: rgb(22 163 74 / .06); border-color: rgb(22 163 74 / .3); }
+.netley-sol-titulo { display: flex; gap: .6rem; align-items: center; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: rgb(35 63 148); margin-bottom: .35rem; }
+.dark .netley-sol-titulo { color: rgb(165 185 240); }
+.netley-sol--nuevo .netley-sol-titulo { color: rgb(21 128 61); }
+.netley-sol-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .35rem 1rem; margin: 0; }
+.netley-sol-datos dt { font-size: .7rem; color: rgb(107 114 128); }
+.netley-sol-datos dd { margin: 0; font-size: .85rem; }
+.netley-sol-ancho { grid-column: 1 / -1; }
+.netley-sol-nota { margin: 0; font-size: .83rem; }
+.netley-inf-titulo { display: block; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: rgb(21 128 61); border-top: 1px dashed rgb(209 213 219); padding-top: .5rem; }
+.netley-var-botones { display: flex; gap: .35rem; flex-wrap: wrap; }
+
+/* Ver gastos: opciones General / Por cliente. */
+.netley-gastos-opciones { display: flex; flex-direction: column; gap: .5rem; margin-bottom: .75rem; }
+.netley-gastos-opciones-nota { margin: 0; font-size: .85rem; color: rgb(107 114 128); }

@@ -98,6 +98,48 @@ class VerActuadosRealizar extends Page
         return CasoResource::getUrl('edit', ['record' => $actuado->caso_id]).'?relation=2';
     }
 
+    /**
+     * Actuado pendiente de la lista (respeta el mismo alcance: un abogado
+     * solo los de sus casos); null si no está en la lista.
+     */
+    protected function actuadoDeLista(array $arguments): ?ActuadoCaso
+    {
+        $id = (int) ($arguments['actuado'] ?? 0);
+
+        return $this->grupos->flatten(1)->first(fn (ActuadoCaso $a) => $a->id === $id);
+    }
+
+    /**
+     * "Registrar informe" de una fila: ventana con el actuado solicitado
+     * arriba y, debajo, el informe que se está llenando.
+     */
+    public function registrarInformeAction(): Action
+    {
+        return Action::make('registrarInforme')
+            ->modalHeading('Registrar informe del actuado')
+            ->modalWidth(\Filament\Support\Enums\Width::FiveExtraLarge)
+            ->schema(fn (array $arguments) => ($a = $this->actuadoDeLista($arguments))
+                ? \App\Filament\Admin\Support\SeguimientoProceso::formularioInforme($a->caso, soloUno: true)
+                : [])
+            ->fillForm(fn (array $arguments) => ($a = $this->actuadoDeLista($arguments))
+                ? \App\Filament\Admin\Support\SeguimientoProceso::datosInforme($a->caso, $a->id)
+                : [])
+            ->modalSubmitActionLabel('Guardar')
+            ->modalCancelActionLabel('Cancelar')
+            ->action(function (array $data, array $arguments): void {
+                $a = $this->actuadoDeLista($arguments);
+
+                if (! $a) {
+                    \Filament\Notifications\Notification::make()->title('Ese actuado ya no está pendiente')->warning()->send();
+
+                    return;
+                }
+
+                \App\Filament\Admin\Support\SeguimientoProceso::guardarInforme($a->caso, $data);
+                \Filament\Notifications\Notification::make()->title('Informe registrado')->success()->send();
+            });
+    }
+
     protected function getHeaderActions(): array
     {
         return [

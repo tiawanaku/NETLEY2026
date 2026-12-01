@@ -10,7 +10,9 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Forms\Components\Toggle;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
@@ -28,7 +30,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Gastos judiciales › Ver gastos: los movimientos (caja chica +, gastos −)
+ * Gastos judiciales › Lista total: todos los movimientos (caja chica +, gastos −)
  * agrupados por cliente, cada grupo con su saldo; filtros por cliente,
  * proceso, responsable y fechas. Arriba, el total de caja chica, gastos y
  * saldo de lo filtrado.
@@ -40,11 +42,11 @@ class VerGastos extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentList;
 
-    protected static ?string $navigationLabel = 'Ver gastos';
+    protected static ?string $navigationLabel = 'Lista total';
 
     protected static \UnitEnum|string|null $navigationGroup = 'Gastos judiciales';
 
-    protected static ?int $navigationSort = 44;
+    protected static ?int $navigationSort = 45;
 
     protected static ?string $slug = 'gastos-judiciales/ver';
 
@@ -55,12 +57,12 @@ class VerGastos extends Page implements HasTable
 
     public function getTitle(): string
     {
-        return 'Gastos judiciales';
+        return 'Lista total de gastos judiciales';
     }
 
     protected function migas(): array
     {
-        return [['Gastos judiciales'], ['Ver gastos']];
+        return [['Gastos judiciales'], ['Lista total']];
     }
 
     protected function getHeaderActions(): array
@@ -90,6 +92,27 @@ class VerGastos extends Page implements HasTable
         $gastos = (float) (clone $query)->where('tipo', 'gasto')->sum('monto');
 
         return ['caja' => $caja, 'gastos' => $gastos, 'saldo' => $caja - $gastos];
+    }
+
+    /**
+     * Desde–hasta (Y-m-d) del filtro Período; null = sin límite.
+     *
+     * @return array{0: ?string, 1: ?string}
+     */
+    public static function rangoPeriodo(array $data): array
+    {
+        $fecha = filled($data['fecha'] ?? null) ? \Carbon\Carbon::parse($data['fecha']) : now();
+
+        return match ($data['periodo'] ?? 'todo') {
+            'dia' => [$fecha->toDateString(), $fecha->toDateString()],
+            'semana' => [$fecha->copy()->startOfWeek(\Carbon\Carbon::MONDAY)->toDateString(), $fecha->copy()->endOfWeek(\Carbon\Carbon::SUNDAY)->toDateString()],
+            'mes' => [$fecha->copy()->startOfMonth()->toDateString(), $fecha->copy()->endOfMonth()->toDateString()],
+            'rango' => [
+                filled($data['desde'] ?? null) ? \Carbon\Carbon::parse($data['desde'])->toDateString() : null,
+                filled($data['hasta'] ?? null) ? \Carbon\Carbon::parse($data['hasta'])->toDateString() : null,
+            ],
+            default => [null, null],
+        };
     }
 
     public static function saldoCliente(int $clienteId): float
@@ -136,15 +159,50 @@ class VerGastos extends Page implements HasTable
                     ->label('Responsable')
                     ->options(fn () => Personal::query()->whereIn('id', GastoJudicial::query()->select('personal_id'))->get()->mapWithKeys(fn (Personal $p) => [$p->id => $p->nombre_completo])),
                 SelectFilter::make('tipo')->label('Tipo')->options(GastoJudicial::TIPOS),
-                Filter::make('fechas')
+                // Período: día, semana (lunes a domingo) o mes de una fecha, o
+                // un rango desde–hasta. Los totales de arriba siguen lo filtrado.
+                Filter::make('periodo')
                     ->schema([
-                        DatePicker::make('desde')->label('Desde'),
-                        DatePicker::make('hasta')->label('Hasta'),
+                        Select::make('periodo')
+                            ->label('Período')
+                            ->options(['todo' => 'Todo', 'dia' => 'Día', 'semana' => 'Semana', 'mes' => 'Mes', 'rango' => 'Rango de fechas'])
+                            ->default('todo')
+                            ->selectablePlaceholder(false)
+                            ->live(),
+                        DatePicker::make('fecha')
+                            ->label(fn (Get $get) => match ($get('periodo')) {
+                                'semana' => 'Una fecha de la semana',
+                                'mes' => 'Una fecha del mes',
+                                default => 'Fecha',
+                            })
+                            ->default(now()->toDateString())
+                            ->visible(fn (Get $get) => in_array($get('periodo'), ['dia', 'semana', 'mes'], true)),
+                        DatePicker::make('desde')->label('Desde')->visible(fn (Get $get) => $get('periodo') === 'rango'),
+                        DatePicker::make('hasta')->label('Hasta')->visible(fn (Get $get) => $get('periodo') === 'rango'),
                     ])
-                    ->query(fn (Builder $q, array $data) => $q
-                        ->when($data['desde'] ?? null, fn ($q2, $d) => $q2->whereDate('fecha', '>=', $d))
-                        ->when($data['hasta'] ?? null, fn ($q2, $d) => $q2->whereDate('fecha', '<=', $d))),
+                    ->columns(['default' => 1, 'md' => 3])
+                    ->columnSpanFull()
+                    // El parámetro tiene que llamarse $query (Filament lo inyecta por nombre).
+                    ->query(function (Builder $query, array $data): Builder {
+                        [$desde, $hasta] = self::rangoPeriodo($data);
+
+                        return $query
+                            ->when($desde, fn ($q2) => $q2->whereDate('fecha', '>=', $desde))
+                            ->when($hasta, fn ($q2) => $q2->whereDate('fecha', '<=', $hasta));
+                    })
+                    ->indicateUsing(function (array $data): ?string {
+                        [$desde, $hasta] = self::rangoPeriodo($data);
+
+                        return match (true) {
+                            $desde === null && $hasta === null => null,
+                            $desde === $hasta => 'Día '.\Carbon\Carbon::parse($desde)->format('d-m-Y'),
+                            default => ($desde ? \Carbon\Carbon::parse($desde)->format('d-m-Y') : '…').' al '.($hasta ? \Carbon\Carbon::parse($hasta)->format('d-m-Y') : '…'),
+                        };
+                    }),
             ])
+            ->filtersLayout(\Filament\Tables\Enums\FiltersLayout::AboveContent)
+            ->filtersFormColumns(['default' => 1, 'md' => 2, 'xl' => 4])
+            ->deferFilters(false)
             ->recordActions([
                 Action::make('editar')
                     ->label('Editar')

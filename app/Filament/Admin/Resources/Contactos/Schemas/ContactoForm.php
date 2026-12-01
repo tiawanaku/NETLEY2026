@@ -33,6 +33,7 @@ class ContactoForm
                 TextInput::make('profesion')
                     ->default(null),
                 TextInput::make('nombre')
+                    ->nombrePropio()
                     ->required(),
                 TextInput::make('apellido')
                     ->default(null),
