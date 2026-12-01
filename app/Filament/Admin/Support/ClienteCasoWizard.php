@@ -410,19 +410,32 @@ class ClienteCasoWizard
                             ->visible(fn (Get $get) => filled(self::apersonamientoElegido($get)))
                             ->dehydrated(false)
                             ->live(),
-                        Group::make([
-                            TextInput::make('colitigante_nombre')
-                                ->label('Nombre completo')
-                                ->maxLength(255)
-                                ->required(fn (Get $get) => (bool) $get('con_colitigante'))
-                                ->nombrePropio()
-                                ->extraInputAttributes(['data-enter-nav' => 'true']),
-                            CamposCi::make(prefijo: 'colitigante_', requerido: fn (Get $get) => (bool) $get('con_colitigante')),
-                        ])
-                            ->visible(fn (Get $get) => (bool) $get('con_colitigante') && filled(self::apersonamientoElegido($get))),
                     ]),
                     CamposServicios::campo(),
                 ])
+                ->columnSpanFull(),
+            // Colitigantes, a lo ancho como "Nota" (etiquetas arriba): en
+            // cada fila Nombre completo y Carnet en la misma línea; el
+            // carnet es opcional. "Añadir otro codemandado" agrega filas.
+            Repeater::make('colitigantes')
+                ->label(fn (Get $get) => Caso::rolColitigante(self::apersonamientoElegido($get), 2))
+                ->inlineLabel(false)
+                ->schema([
+                    TextInput::make('nombre')
+                        ->label('Nombre completo')
+                        ->inlineLabel(false)
+                        ->maxLength(255)
+                        ->required()
+                        ->nombrePropio()
+                        ->extraInputAttributes(['data-enter-nav' => 'true']),
+                    CamposCi::make(requerido: false)->inlineLabel(false),
+                ])
+                ->columns(['default' => 1, 'md' => 2])
+                ->default([['nombre' => null, 'ci' => null, 'extension' => 'LP']])
+                ->minItems(1)
+                ->reorderable(false)
+                ->addActionLabel(fn (Get $get) => 'Añadir otro '.mb_strtolower(Caso::rolColitigante(self::apersonamientoElegido($get))))
+                ->visible(fn (Get $get) => (bool) $get('con_colitigante') && filled(self::apersonamientoElegido($get)))
                 ->columnSpanFull(),
             Textarea::make('descripcion')->label('Nota')->columnSpanFull()->inlineLabel(false)->extraInputAttributes(['data-enter-nav' => 'true']),
             Select::make('personal')
@@ -813,11 +826,12 @@ class ClienteCasoWizard
                 'monto_servicio_trabajo_social' => ($data['servicio_trabajo_social'] ?? false) && filled($data['monto_servicio_trabajo_social'] ?? null) ? (float) $data['monto_servicio_trabajo_social'] : null,
                 'monto_servicio_otro' => ($data['servicio_otro'] ?? false) && filled($data['monto_servicio_otro'] ?? null) ? (float) $data['monto_servicio_otro'] : null,
                 'denunciado' => filled($data['denunciado'] ?? null) ? $data['denunciado'] : null,
-                // Colitigante (codemandado, codemandante…): solo si se activó
-                // el interruptor (apagado, sus campos van ocultos y no llegan).
-                'colitigante_nombre' => filled($data['colitigante_nombre'] ?? null) ? $data['colitigante_nombre'] : null,
-                'colitigante_ci' => filled($data['colitigante_nombre'] ?? null) ? ($data['colitigante_ci'] ?? null) : null,
-                'colitigante_extension' => filled($data['colitigante_nombre'] ?? null) ? ($data['colitigante_extension'] ?? null) : null,
+                // Colitigantes (codemandados, codemandantes…): solo si se
+                // activó el interruptor (apagado, la lista va oculta y no llega).
+                'colitigantes' => array_values(array_map(
+                    fn (array $p) => ['nombre' => $p['nombre'] ?? null, 'ci' => $p['ci'] ?? null, 'extension' => $p['extension'] ?? null],
+                    array_filter($data['colitigantes'] ?? [], fn ($p) => filled($p['nombre'] ?? null)),
+                )) ?: null,
                 'iguala' => $iguala,
                 'saldo' => $iguala,
                 'pagado' => 0,

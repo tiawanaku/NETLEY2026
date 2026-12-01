@@ -107,13 +107,12 @@ class CasoForm
                         self::apersonamiento($isEditing)->visibleOn('edit')->disabled()->dehydrated(false),
                         // Colitigante cargado en el paso 2 (codemandado,
                         // codemandante…): solo lectura, solo si existe.
-                        TextInput::make('colitigante_texto')
-                            ->label(fn (?Caso $record) => Caso::rolColitigante($record?->apersonamiento))
-                            ->dehydrated(false)
-                            ->formatStateUsing(fn (?Caso $record) => $record?->colitigante_nombre
-                                .($record?->colitigante_ci ? ' — CI '.$record->colitigante_ci.($record->colitigante_extension ? ' '.$record->colitigante_extension : '') : ''))
-                            ->disabled()
-                            ->visible(fn (?Caso $record) => filled($record?->colitigante_nombre)),
+                        Placeholder::make('colitigantes_texto')
+                            ->label(fn (?Caso $record) => Caso::rolColitigante($record?->apersonamiento, count($record?->colitigantesCargados() ?? [])))
+                            ->content(fn (?Caso $record) => new HtmlString(collect($record?->colitigantesCargados() ?? [])
+                                ->map(fn (array $p) => e($p['nombre']).(filled($p['ci'] ?? null) ? ' — CI '.e($p['ci']).(filled($p['extension'] ?? null) ? ' '.e($p['extension']) : '') : ''))
+                                ->implode('<br>')))
+                            ->visible(fn (?Caso $record) => ($record?->colitigantesCargados() ?? []) !== []),
                     ])
                     ->columns(2)
                     ->columnSpanFull()

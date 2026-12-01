@@ -32,9 +32,7 @@ class Caso extends Model
         'caso_tipo_otro',
         'caso_detalle',
         'apersonamiento',
-        'colitigante_nombre',
-        'colitigante_ci',
-        'colitigante_extension',
+        'colitigantes',
         'contraparte',
         'servicio_psicologia',
         'servicio_trabajo_social',
@@ -130,15 +128,22 @@ class Caso extends Model
      * (Codemandado, Codemandante, Codenunciante, Codenunciado…). Testigo:
      * "Otro testigo"; sin apersonamiento, "Colitigante".
      */
-    public static function rolColitigante(?string $apersonamiento): string
+    public static function rolColitigante(?string $apersonamiento, int $cantidad = 1): string
     {
         $ap = trim((string) $apersonamiento);
+        $plural = $cantidad > 1 ? 's' : '';
 
         return match (true) {
-            $ap === '' => 'Colitigante',
-            mb_strtolower($ap) === 'testigo' => 'Otro testigo',
-            default => 'Co'.mb_strtolower($ap),
+            $ap === '' => 'Colitigante'.$plural,
+            mb_strtolower($ap) === 'testigo' => $cantidad > 1 ? 'Otros testigos' : 'Otro testigo',
+            default => 'Co'.mb_strtolower($ap).$plural,
         };
+    }
+
+    /** Colitigantes con al menos el nombre cargado. */
+    public function colitigantesCargados(): array
+    {
+        return array_values(array_filter($this->colitigantes ?? [], fn ($p) => is_array($p) && filled($p['nombre'] ?? null)));
     }
 
     /** Personas de la contraparte con al menos un dato cargado. */
@@ -156,6 +161,7 @@ class Caso extends Model
             'especialidad' => Especialidad::class,
             'estado' => EstadoCaso::class,
             'contraparte' => 'array',
+            'colitigantes' => 'array',
             'servicio_psicologia' => 'boolean',
             'servicio_trabajo_social' => 'boolean',
             'servicio_otro' => 'boolean',
