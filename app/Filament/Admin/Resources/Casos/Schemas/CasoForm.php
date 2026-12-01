@@ -105,6 +105,15 @@ class CasoForm
                         // apersonamiento del cliente en el caso.
                         // Solo lectura, también con "Editar" (a pedido).
                         self::apersonamiento($isEditing)->visibleOn('edit')->disabled()->dehydrated(false),
+                        // Colitigante cargado en el paso 2 (codemandado,
+                        // codemandante…): solo lectura, solo si existe.
+                        TextInput::make('colitigante_texto')
+                            ->label(fn (?Caso $record) => Caso::rolColitigante($record?->apersonamiento))
+                            ->dehydrated(false)
+                            ->formatStateUsing(fn (?Caso $record) => $record?->colitigante_nombre
+                                .($record?->colitigante_ci ? ' — CI '.$record->colitigante_ci.($record->colitigante_extension ? ' '.$record->colitigante_extension : '') : ''))
+                            ->disabled()
+                            ->visible(fn (?Caso $record) => filled($record?->colitigante_nombre)),
                     ])
                     ->columns(2)
                     ->columnSpanFull()

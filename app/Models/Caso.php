@@ -32,6 +32,9 @@ class Caso extends Model
         'caso_tipo_otro',
         'caso_detalle',
         'apersonamiento',
+        'colitigante_nombre',
+        'colitigante_ci',
+        'colitigante_extension',
         'contraparte',
         'servicio_psicologia',
         'servicio_trabajo_social',
@@ -120,6 +123,22 @@ class Caso extends Model
         }
 
         return $cantidad > 1 ? $opuesto.'s' : $opuesto;
+    }
+
+    /**
+     * Quien está del MISMO lado que el cliente: "Co" + apersonamiento
+     * (Codemandado, Codemandante, Codenunciante, Codenunciado…). Testigo:
+     * "Otro testigo"; sin apersonamiento, "Colitigante".
+     */
+    public static function rolColitigante(?string $apersonamiento): string
+    {
+        $ap = trim((string) $apersonamiento);
+
+        return match (true) {
+            $ap === '' => 'Colitigante',
+            mb_strtolower($ap) === 'testigo' => 'Otro testigo',
+            default => 'Co'.mb_strtolower($ap),
+        };
     }
 
     /** Personas de la contraparte con al menos un dato cargado. */

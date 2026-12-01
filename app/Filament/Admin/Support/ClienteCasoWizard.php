@@ -358,6 +358,14 @@ class ClienteCasoWizard
      *
      * @return array<int, \Filament\Schemas\Components\Component>
      */
+    /** Apersonamiento elegido (con "Otros", lo especificado a mano). */
+    public static function apersonamientoElegido(Get $get): ?string
+    {
+        $ap = $get('apersonamiento');
+
+        return $ap === self::APERSONAMIENTO_OTROS ? (filled($get('apersonamiento_otro')) ? $get('apersonamiento_otro') : null) : $ap;
+    }
+
     public static function camposProceso(): array
     {
         return [
@@ -392,7 +400,26 @@ class ClienteCasoWizard
                             ->maxLength(60)
                             ->required(fn (Get $get) => $get('apersonamiento') === self::APERSONAMIENTO_OTROS)
                             ->visible(fn (Get $get) => $get('apersonamiento') === self::APERSONAMIENTO_OTROS)
+                            ->live(onBlur: true)
                             ->extraInputAttributes(['data-enter-nav' => 'true']),
+                        // Colitigante: el interruptor se llama según el
+                        // apersonamiento (Codemandado, Codemandante,
+                        // Codenunciante…); activado pide nombre y carnet.
+                        Toggle::make('con_colitigante')
+                            ->label(fn (Get $get) => Caso::rolColitigante(self::apersonamientoElegido($get)))
+                            ->visible(fn (Get $get) => filled(self::apersonamientoElegido($get)))
+                            ->dehydrated(false)
+                            ->live(),
+                        Group::make([
+                            TextInput::make('colitigante_nombre')
+                                ->label('Nombre completo')
+                                ->maxLength(255)
+                                ->required(fn (Get $get) => (bool) $get('con_colitigante'))
+                                ->nombrePropio()
+                                ->extraInputAttributes(['data-enter-nav' => 'true']),
+                            CamposCi::make(prefijo: 'colitigante_', requerido: fn (Get $get) => (bool) $get('con_colitigante')),
+                        ])
+                            ->visible(fn (Get $get) => (bool) $get('con_colitigante') && filled(self::apersonamientoElegido($get))),
                     ]),
                     CamposServicios::campo(),
                 ])
@@ -786,6 +813,11 @@ class ClienteCasoWizard
                 'monto_servicio_trabajo_social' => ($data['servicio_trabajo_social'] ?? false) && filled($data['monto_servicio_trabajo_social'] ?? null) ? (float) $data['monto_servicio_trabajo_social'] : null,
                 'monto_servicio_otro' => ($data['servicio_otro'] ?? false) && filled($data['monto_servicio_otro'] ?? null) ? (float) $data['monto_servicio_otro'] : null,
                 'denunciado' => filled($data['denunciado'] ?? null) ? $data['denunciado'] : null,
+                // Colitigante (codemandado, codemandante…): solo si se activó
+                // el interruptor (apagado, sus campos van ocultos y no llegan).
+                'colitigante_nombre' => filled($data['colitigante_nombre'] ?? null) ? $data['colitigante_nombre'] : null,
+                'colitigante_ci' => filled($data['colitigante_nombre'] ?? null) ? ($data['colitigante_ci'] ?? null) : null,
+                'colitigante_extension' => filled($data['colitigante_nombre'] ?? null) ? ($data['colitigante_extension'] ?? null) : null,
                 'iguala' => $iguala,
                 'saldo' => $iguala,
                 'pagado' => 0,

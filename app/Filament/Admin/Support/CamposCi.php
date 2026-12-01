@@ -11,9 +11,13 @@ use Filament\Schemas\Components\FusedGroup;
  * estilo CamposTelefono (código de país + número). A diferencia de
  * CamposTelefono, acá cada uno se guarda en su propia columna (`ci` /
  * `extension`), no se componen en una sola — solo van juntos visualmente.
+ * El número admite letras, números y guion (ej. 1234567-1B), en mayúsculas.
  */
 class CamposCi
 {
+    /** Letras, números y guion (carnets con complemento, ej. 1234567-1B). */
+    public const REGEX = '/^[A-Za-z0-9-]+$/';
+
     /**
      * Los 9 departamentos de Bolivia más "QR" (carnet con código QR, sin
      * departamento de expedición impreso).
@@ -36,11 +40,16 @@ class CamposCi
         ];
     }
 
-    /** @param  bool|\Closure  $bloqueado  solo lectura (ej. ficha del cliente, ver ClienteForm) */
-    public static function make(bool|\Closure $bloqueado = false): FusedGroup
+    /**
+     * @param  bool|\Closure  $bloqueado  solo lectura (ej. ficha del cliente, ver ClienteForm)
+     * @param  string  $prefijo  para otros campos de CI en el mismo formulario
+     *                           (ej. "colitigante_" → colitigante_ci / colitigante_extension)
+     * @param  bool|\Closure  $requerido
+     */
+    public static function make(bool|\Closure $bloqueado = false, string $prefijo = '', bool|\Closure $requerido = true): FusedGroup
     {
         return FusedGroup::make([
-            Select::make('extension')
+            Select::make($prefijo.'extension')
                 ->label('Expedido en')
                 ->hiddenLabel()
                 // Un valor antiguo fuera de la lista se agrega para que se
@@ -54,18 +63,21 @@ class CamposCi
                 ->default('LP')
                 ->extraAttributes(['data-enter-nav-field' => 'true'])
                 ->columnSpan(1),
-            TextInput::make('ci')
+            TextInput::make($prefijo.'ci')
                 ->label('Carnet de identidad')
                 ->hiddenLabel()
                 ->placeholder('Número')
                 ->disabled($bloqueado)
-                ->required()
-                ->regex('/^[0-9]+$/')
-                ->validationMessages(['regex' => 'Solo se permiten números.'])
+                ->required($requerido)
+                ->maxLength(20)
+                ->regex(self::REGEX)
+                ->validationMessages(['regex' => 'Solo letras, números y guion.'])
+                // Se guarda en mayúsculas y sin espacios.
+                ->dehydrateStateUsing(fn (?string $state) => filled($state) ? mb_strtoupper(preg_replace('/\s+/', '', $state)) : null)
                 ->extraInputAttributes([
                     'data-enter-nav' => 'true',
-                    'inputmode' => 'numeric',
-                    'oninput' => 'this.value=this.value.replace(/[^0-9]/g,\'\')',
+                    'autocapitalize' => 'characters',
+                    'oninput' => 'this.value=this.value.toUpperCase().replace(/[^A-Z0-9-]/g,\'\')',
                 ])
                 ->columnSpan(1),
         ])
