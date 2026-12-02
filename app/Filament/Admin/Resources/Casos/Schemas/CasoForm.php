@@ -107,12 +107,31 @@ class CasoForm
                         self::apersonamiento($isEditing)->visibleOn('edit')->disabled()->dehydrated(false),
                         // Colitigante cargado en el paso 2 (codemandado,
                         // codemandante…): solo lectura, solo si existe.
-                        Placeholder::make('colitigantes_texto')
-                            ->label(fn (?Caso $record) => Caso::rolColitigante($record?->apersonamiento, count($record?->colitigantesCargados() ?? [])))
-                            ->content(fn (?Caso $record) => new HtmlString(collect($record?->colitigantesCargados() ?? [])
-                                ->map(fn (array $p) => e($p['nombre']).(filled($p['ci'] ?? null) ? ' — CI '.e($p['ci']).(filled($p['extension'] ?? null) ? ' '.e($p['extension']) : '') : ''))
-                                ->implode('<br>')))
-                            ->visible(fn (?Caso $record) => ($record?->colitigantesCargados() ?? []) !== []),
+                        // Al final: colitigantes (codenunciados, codemandados…),
+                        // misma disposición que en el paso 2. Con "Editar" se
+                        // añaden o quitan; sin cargar, solo aparecen al editar.
+                        Repeater::make('colitigantes')
+                            ->label(fn (?Caso $record) => Caso::rolColitigante($record?->apersonamiento, 2))
+                            ->inlineLabel(false)
+                            ->schema([
+                                TextInput::make('nombre')
+                                    ->label('Nombre completo')
+                                    ->inlineLabel(false)
+                                    ->maxLength(255)
+                                    ->nombrePropio(),
+                                \App\Filament\Admin\Support\CamposCi::make(bloqueado: $isEditing, requerido: false)->inlineLabel(false),
+                            ])
+                            ->columns(['default' => 1, 'md' => 2])
+                            ->reorderable(false)
+                            ->addActionLabel(fn (?Caso $record) => 'Añadir otro '.mb_strtolower(Caso::rolColitigante($record?->apersonamiento)))
+                            // Filas sin nombre no se guardan.
+                            ->mutateDehydratedStateUsing(fn (?array $state) => array_values(array_map(
+                                fn (array $p) => ['nombre' => $p['nombre'] ?? null, 'ci' => $p['ci'] ?? null, 'extension' => $p['extension'] ?? null],
+                                array_filter($state ?? [], fn ($p) => filled($p['nombre'] ?? null)),
+                            )) ?: null)
+                            ->disabled($isEditing)
+                            ->visible(fn (?Caso $record, $livewire) => ($livewire->editando ?? false) || ($record?->colitigantesCargados() ?? []) !== [])
+                            ->columnSpanFull(),
                     ])
                     ->columns(2)
                     ->columnSpanFull()
@@ -262,7 +281,8 @@ class CasoForm
                                 Group::make([
                                     self::apersonamiento($isEditing)->visibleOn('create'),
                                 ]),
-                                CamposServicios::campo(disabled: $isEditing),
+                                // Al editar la ficha (Editar) no se muestra (a pedido); en lectura sí.
+                                CamposServicios::campo(disabled: $isEditing)->hidden(fn ($livewire) => (bool) ($livewire->editando ?? false)),
                             ])
                             ->columnSpanFull(),
                     ])

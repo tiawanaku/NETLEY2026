@@ -67,8 +67,9 @@ class ActuadoCaso extends Model
         $texto = mb_strtolower(trim((string) $instancia));
 
         return match (true) {
-            str_starts_with($texto, 'juzgado') => 'juzgado',
-            str_starts_with($texto, 'fiscal') => 'fiscalia',
+            // Tribunales y salas del catálogo de juzgados también son "juzgado".
+            str_starts_with($texto, 'juzgado'), str_starts_with($texto, 'tribunal'), str_starts_with($texto, 'sala ') => 'juzgado',
+            str_starts_with($texto, 'fiscal'), str_starts_with($texto, 'asiento fiscal') => 'fiscalia',
             default => 'otros',
         };
     }

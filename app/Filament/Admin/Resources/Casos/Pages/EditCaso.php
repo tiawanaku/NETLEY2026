@@ -99,6 +99,10 @@ class EditCaso extends EditRecord
         $data['contraparte'] = $this->getRecord()->contraparteCargada()
             ?: [['nombre' => null, 'ci' => null, 'abogado' => null, 'telefono' => null]];
 
+        // Colitigantes: sin cargar, una fila vacía (solo se ve al editar).
+        $data['colitigantes'] = $this->getRecord()->colitigantesCargados()
+            ?: [['nombre' => null, 'ci' => null, 'extension' => 'LP']];
+
         return $data;
     }
 

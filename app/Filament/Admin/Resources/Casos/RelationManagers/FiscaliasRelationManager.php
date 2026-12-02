@@ -61,7 +61,7 @@ class FiscaliasRelationManager extends RelationManager
         return [
             Toggle::make('vigente')->default(true),
             TextInput::make('num_caso')->label('N° de caso (Ministerio Público)')->disabled($lockOthers)->extraInputAttributes(['data-enter-nav' => 'true']),
-            TextInput::make('fiscalia_num')->label('Fiscalía (Ministerio Público)')->disabled($lockOthers)->extraInputAttributes(['data-enter-nav' => 'true']),
+            \App\Filament\Admin\Support\CatalogoJuzgados::fiscalia('fiscalia_num', $lockOthers)->label('Fiscalía (Ministerio Público)'),
             TextInput::make('nombre_fiscal')->disabled($lockOthers)->extraInputAttributes(['data-enter-nav' => 'true']),
             CamposTelefono::make('telefono_fiscal', deshabilitado: $lockOthers),
             TextInput::make('secretaria')->disabled($lockOthers)->extraInputAttributes(['data-enter-nav' => 'true']),

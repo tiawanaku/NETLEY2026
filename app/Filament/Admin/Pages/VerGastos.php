@@ -30,7 +30,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Gastos judiciales › Lista total: todos los movimientos (caja chica +, gastos −)
+ * Estadísticas › Lista gastos (antes Gastos judiciales › Lista total): todos los movimientos (caja chica +, gastos −)
  * agrupados por cliente, cada grupo con su saldo; filtros por cliente,
  * proceso, responsable y fechas. Arriba, el total de caja chica, gastos y
  * saldo de lo filtrado.
@@ -42,11 +42,11 @@ class VerGastos extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentList;
 
-    protected static ?string $navigationLabel = 'Lista total';
+    protected static ?string $navigationLabel = 'Lista gastos';
 
-    protected static \UnitEnum|string|null $navigationGroup = 'Gastos judiciales';
+    protected static \UnitEnum|string|null $navigationGroup = 'Estadísticas';
 
-    protected static ?int $navigationSort = 45;
+    protected static ?int $navigationSort = 71;
 
     protected static ?string $slug = 'gastos-judiciales/ver';
 
@@ -57,12 +57,12 @@ class VerGastos extends Page implements HasTable
 
     public function getTitle(): string
     {
-        return 'Lista total de gastos judiciales';
+        return 'Lista de gastos judiciales';
     }
 
     protected function migas(): array
     {
-        return [['Gastos judiciales'], ['Lista total']];
+        return [['Estadísticas'], ['Lista gastos']];
     }
 
     protected function getHeaderActions(): array
@@ -130,7 +130,7 @@ class VerGastos extends Page implements HasTable
             ->defaultGroup(
                 Group::make('cliente_id')
                     ->label('Cliente')
-                    ->getTitleFromRecordUsing(fn (GastoJudicial $r) => 'ID '.$r->cliente_id.' · '.($r->cliente?->nombre_completo ?? 'Sin cliente')
+                    ->getTitleFromRecordUsing(fn (GastoJudicial $r) => 'ID '.($r->cliente?->numero ?? $r->cliente_id).' · '.($r->cliente?->nombre_completo ?? 'Sin cliente')
                         .' — saldo '.$bs(self::saldoCliente($r->cliente_id)))
                     ->collapsible()
             )
@@ -145,7 +145,7 @@ class VerGastos extends Page implements HasTable
                     ->weight('semibold'),
                 TextColumn::make('detalle')->label('Detalle')->wrap()->searchable(),
                 IconColumn::make('con_recibo')->label('Recibo / factura')->boolean()->alignCenter(),
-                TextColumn::make('cliente_id')->label('ID cliente')->sortable(),
+                TextColumn::make('cliente.nro_cliente')->label('ID cliente')->placeholder('—'),
                 TextColumn::make('caso_id')->label('Proceso')->formatStateUsing(fn ($state) => $state ? 'N° '.$state : '—')->placeholder('—'),
                 TextColumn::make('personal.nombre_completo')->label('Responsable')->placeholder('—'),
             ])
@@ -153,8 +153,8 @@ class VerGastos extends Page implements HasTable
                 SelectFilter::make('cliente_id')
                     ->label('Cliente')
                     ->searchable()
-                    ->getSearchResultsUsing(fn (string $search) => NuevoPago::buscar($search)->mapWithKeys(fn (Cliente $c) => [$c->id => 'ID '.$c->id.' · '.$c->nombre_completo])->all())
-                    ->getOptionLabelUsing(fn ($value) => ($c = Cliente::withTrashed()->find($value)) ? 'ID '.$c->id.' · '.$c->nombre_completo : null),
+                    ->getSearchResultsUsing(fn (string $search) => NuevoPago::buscar($search)->mapWithKeys(fn (Cliente $c) => [$c->id => 'ID '.$c->numero.' · '.$c->nombre_completo])->all())
+                    ->getOptionLabelUsing(fn ($value) => ($c = Cliente::withTrashed()->find($value)) ? 'ID '.$c->numero.' · '.$c->nombre_completo : null),
                 SelectFilter::make('personal_id')
                     ->label('Responsable')
                     ->options(fn () => Personal::query()->whereIn('id', GastoJudicial::query()->select('personal_id'))->get()->mapWithKeys(fn (Personal $p) => [$p->id => $p->nombre_completo])),

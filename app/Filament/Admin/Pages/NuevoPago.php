@@ -82,7 +82,13 @@ class NuevoPago extends Page
                 ->orWhere('ci', 'like', $like)
                 ->orWhere('telefono', 'like', $like)
                 ->orWhere('whatsapp', 'like', $like)
-                ->orWhere('id', ctype_digit($palabra) ? (int) $palabra : -1));
+                ->orWhere('nro_cliente', ctype_digit($palabra) ? (int) $palabra : -1));
+        }
+
+        // Un número: el cliente con ese ID cliente exacto va primero (antes de
+        // los que solo lo tienen dentro del teléfono o del CI).
+        if (count($palabras) === 1 && ctype_digit((string) ($palabras[0] ?? ''))) {
+            $query->orderByRaw('nro_cliente = ? desc', [(int) $palabras[0]]);
         }
 
         return $query;

@@ -38,7 +38,7 @@
                         <td>{{ $a->tipo }}</td>
                         <td>{{ $a->detalle }}</td>
                         <td>{{ $a->personal?->nombre_completo }}</td>
-                        <td>{{ $a->caso?->cliente_id }}</td>
+                        <td>{{ $a->caso?->cliente?->numero ?? $a->caso?->cliente_id }}</td>
                         <td>{{ $a->caso?->cliente?->nombre_completo }}</td>
                         <td>{{ \App\Filament\Admin\Pages\VerActuadosRealizar::nurej($a->caso) }}</td>
                     </tr>

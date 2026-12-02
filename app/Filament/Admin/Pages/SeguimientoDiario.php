@@ -52,14 +52,9 @@ class SeguimientoDiario extends Page
         return 'realizar';
     }
 
+    /** Sin "Imprimir actuados a realizar" (a pedido): la lista impresa está en Ver actuados a realizar. */
     protected function getHeaderActions(): array
     {
-        return [
-            Action::make('imprimir')
-                ->label('Imprimir actuados a realizar')
-                ->icon('heroicon-o-printer')
-                ->color('gray')
-                ->action(fn () => $this->imprimir('Actuados a realizar')),
-        ];
+        return [];
     }
 }

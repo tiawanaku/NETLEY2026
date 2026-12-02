@@ -32,7 +32,7 @@
         @php $lista = $actuados->get($caso->id, collect()); @endphp
         <div class="caso">
             <div class="caso-titulo">
-                ID {{ $caso->cliente_id }} — {{ $caso->cliente?->nombre_completo ?? 'Sin cliente' }}
+                ID {{ $caso->cliente?->numero ?? $caso->cliente_id }} — {{ $caso->cliente?->nombre_completo ?? 'Sin cliente' }}
                 <span>· Caso N° {{ $caso->id }} · {{ $caso->materia_legal }} · {{ $caso->delito?->delito ?? $caso->delito_texto ?? '' }}</span>
             </div>
             @if ($lista->isEmpty())

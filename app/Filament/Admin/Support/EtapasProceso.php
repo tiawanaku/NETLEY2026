@@ -154,12 +154,40 @@ class EtapasProceso
      */
     public static function etiquetaFiscalia(\App\Models\Fiscalia $f): string
     {
-        return trim('Fiscalía'.($f->fiscalia_num ? ' '.$f->fiscalia_num : '').($f->num_caso ? ' — caso '.$f->num_caso : ''));
+        return trim(self::nombreFiscalia($f->fiscalia_num).($f->num_caso ? ' — caso '.$f->num_caso : ''));
+    }
+
+    /** Como nombreJuzgado(): los nombres del catálogo ya empiezan con "Fiscalía…". */
+    public static function nombreFiscalia(?string $fiscaliaNum): string
+    {
+        $num = trim((string) $fiscaliaNum);
+
+        if ($num === '') {
+            return 'Fiscalía';
+        }
+
+        return preg_match('/^(fiscal|asiento fiscal)/iu', $num) ? $num : 'Fiscalía '.$num;
     }
 
     public static function etiquetaJuzgado(\App\Models\Juzgado $j): string
     {
-        return trim('Juzgado'.($j->juzgado_num ? ' '.$j->juzgado_num : '').($j->num_caso ? ' — caso '.$j->num_caso : ''));
+        return trim(self::nombreJuzgado($j->juzgado_num).($j->num_caso ? ' — caso '.$j->num_caso : ''));
+    }
+
+    /**
+     * "Juzgado …" a partir de juzgado_num. Los nombres del catálogo ya traen
+     * "Juzgado / Tribunal / Sala …": esos van tal cual (sin repetir
+     * "Juzgado"); lo escrito a mano ("9 de lo penal") lleva el prefijo.
+     */
+    public static function nombreJuzgado(?string $juzgadoNum): string
+    {
+        $num = trim((string) $juzgadoNum);
+
+        if ($num === '') {
+            return 'Juzgado';
+        }
+
+        return preg_match('/^(juzgado|tribunal|sala)\b/iu', $num) ? $num : 'Juzgado '.$num;
     }
 
     public static function etiquetaOtra(\App\Models\OtroSeguimiento $o): string
@@ -171,11 +199,11 @@ class EtapasProceso
     public static function instanciaVigente(Caso $caso): ?string
     {
         if ($j = $caso->juzgados()->where('vigente', true)->latest('fecha_inicio')->first()) {
-            return trim('Juzgado'.($j->juzgado_num ? ' '.$j->juzgado_num : '').($j->nombre_juez ? ' · Juez: '.$j->nombre_juez : ''));
+            return trim(self::nombreJuzgado($j->juzgado_num).($j->nombre_juez ? ' · Juez: '.$j->nombre_juez : ''));
         }
 
         if ($f = $caso->fiscalias()->where('vigente', true)->latest('fecha_inicio')->first()) {
-            return trim('Fiscalía'.($f->fiscalia_num ? ' '.$f->fiscalia_num : '').($f->nombre_fiscal ? ' · Fiscal: '.$f->nombre_fiscal : ''));
+            return trim(self::nombreFiscalia($f->fiscalia_num).($f->nombre_fiscal ? ' · Fiscal: '.$f->nombre_fiscal : ''));
         }
 
         $o = $caso->otrosSeguimientos()->whereNull('fecha_fin')->latest('fecha_inicio')->first();

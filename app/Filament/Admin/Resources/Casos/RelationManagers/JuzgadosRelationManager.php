@@ -61,7 +61,7 @@ class JuzgadosRelationManager extends RelationManager
         return [
             Toggle::make('vigente')->default(true),
             TextInput::make('num_caso')->label('N° de caso')->disabled($lockOthers)->extraInputAttributes(['data-enter-nav' => 'true']),
-            TextInput::make('juzgado_num')->label('Juzgado')->disabled($lockOthers)->extraInputAttributes(['data-enter-nav' => 'true']),
+            \App\Filament\Admin\Support\CatalogoJuzgados::make('juzgado_num', $lockOthers)->label('Juzgado'),
             TextInput::make('nombre_juez')->disabled($lockOthers)->extraInputAttributes(['data-enter-nav' => 'true']),
             CamposTelefono::make('telefono_juez', deshabilitado: $lockOthers),
             TextInput::make('secretaria')->disabled($lockOthers)->extraInputAttributes(['data-enter-nav' => 'true']),

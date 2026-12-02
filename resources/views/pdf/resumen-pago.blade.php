@@ -29,7 +29,7 @@
         <div class="bloque">
             <h2>RESUMEN DE PAGO</h2>
             <table class="datos">
-                <tr><td class="l">ID cliente:</td><td>{{ $caso->cliente_id }}</td></tr>
+                <tr><td class="l">ID cliente:</td><td>{{ $caso->cliente?->numero ?? $caso->cliente_id }}</td></tr>
                 <tr><td class="l">Cliente:</td><td>{{ $caso->cliente?->nombre_completo }}</td></tr>
                 <tr><td class="l">Materia legal</td><td>{{ $caso->materia_legal }}</td></tr>
                 <tr><td class="l">Tipo de proceso</td><td>{{ $caso->delito?->delito ?? $caso->delito_texto ?? '—' }}</td></tr>

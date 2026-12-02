@@ -143,18 +143,15 @@ class RegistrarGastos extends Page implements HasTable
             ->statePath('data')
             ->components([
                 Grid::make(['default' => 1, 'md' => 2, 'xl' => 4])->schema([
+                    // El cliente elegido en la lista: fijo, no se puede cambiar
+                    // aquí (para otro cliente, "Volver a la lista"). Al guardar
+                    // se usa el de la lista ($this->clienteId), no lo que llegue.
                     Select::make('cliente_id')
                         ->label('ID cliente')
-                        ->placeholder('Escribe el ID, nombre o CI')
-                        ->searchable()
-                        ->getSearchResultsUsing(fn (string $search): array => self::buscarClientes($search))
-                        ->getOptionLabelUsing(fn ($value): ?string => ($c = Cliente::find($value)) ? self::etiquetaCliente($c) : null)
+                        ->options(fn () => ($c = $this->cliente) ? [$c->id => self::etiquetaCliente($c)] : [])
+                        ->disabled()
+                        ->dehydrated()
                         ->required()
-                        ->live()
-                        ->afterStateUpdated(function ($state, callable $set): void {
-                            $this->clienteId = filled($state) ? (int) $state : null;
-                            $set('caso_id', array_key_first(self::opcionesCasos($this->clienteId)));
-                        })
                         ->columnSpan(['default' => 1, 'xl' => 2]),
                     Select::make('caso_id')
                         ->label('Proceso')
@@ -208,12 +205,12 @@ class RegistrarGastos extends Page implements HasTable
         return Cliente::query()
             ->whereIn('id', self::casosElegibles()->select('cliente_id'))
             ->where(fn ($q) => $q
-                ->when(ctype_digit($search), fn ($q2) => $q2->orWhere('id', (int) $search))
+                ->when(ctype_digit($search), fn ($q2) => $q2->orWhere('nro_cliente', (int) $search))
                 ->orWhere('nombres', 'like', "%{$search}%")
                 ->orWhere('ap_paterno', 'like', "%{$search}%")
                 ->orWhere('ap_materno', 'like', "%{$search}%")
                 ->orWhere('ci', 'like', "%{$search}%"))
-            ->orderByRaw('id = ? desc', [ctype_digit($search) ? (int) $search : 0])
+            ->orderByRaw('nro_cliente = ? desc', [ctype_digit($search) ? (int) $search : 0])
             ->orderByDesc('id')
             ->limit(50)
             ->get()
@@ -223,13 +220,14 @@ class RegistrarGastos extends Page implements HasTable
 
     public static function etiquetaCliente(Cliente $c): string
     {
-        return 'ID '.$c->id.' · '.$c->nombre_completo.($c->ci ? ' · CI '.$c->ci : '');
+        return 'ID '.$c->numero.' · '.$c->nombre_completo.($c->ci ? ' · CI '.$c->ci : '');
     }
 
     public function guardar(): void
     {
         $data = $this->form->getState();
-        $clienteId = (int) $data['cliente_id'];
+        // Siempre el cliente elegido en la lista (el campo no se puede cambiar).
+        $clienteId = (int) $this->clienteId;
 
         if (! self::casosElegibles()->whereKey($data['caso_id'] ?? 0)->where('cliente_id', $clienteId)->exists()) {
             Notification::make()->title('Revisa los datos')->body('Elige uno de los procesos activos del cliente (no de costas y costos).')->danger()->send();
@@ -263,16 +261,19 @@ class RegistrarGastos extends Page implements HasTable
     public function content(Schema $schema): Schema
     {
         return $schema->components([
+            // Sin cliente elegido: la lista de clientes ejecutivos (con
+            // buscador) y en cada uno "Registrar gasto" (?cliente=ID).
+            EmbeddedTable::make()->visible(fn () => $this->cliente === null),
+            // Con cliente: el formulario ya cargado con sus datos.
             \Filament\Schemas\Components\Form::make([\Filament\Schemas\Components\EmbeddedSchema::make('form')])
                 ->id('form')
                 ->livewireSubmitHandler('guardar')
+                ->visible(fn () => $this->cliente !== null)
                 ->footer([
                     \Filament\Schemas\Components\Actions::make([
                         Action::make('guardar')->label('Guardar')->submit('guardar')->extraAttributes(['data-enter-submit' => 'true']),
-                        Action::make('limpiar')->label('Limpiar')->color('gray')->action(function (): void {
-                            $this->clienteId = null;
-                            $this->llenarFormulario(null);
-                        }),
+                        Action::make('volverAlListado')->label('Volver a la lista')->color('gray')
+                            ->url(fn () => static::getUrl()),
                     ]),
                 ]),
             // Movimientos y saldo del cliente elegido.
@@ -290,28 +291,22 @@ class RegistrarGastos extends Page implements HasTable
             ->query($this->consultaClientes()
                 ->addSelect(['clientes.*', 'saldo_gastos' => $saldo])
                 ->with(['casos' => fn ($q) => $q->where('estado', EstadoCaso::Activo)->whereNull('caso_origen_id')->with('delito')]))
+            // Buscar un número: el cliente con ese ID cliente exacto va primero.
+            ->modifyQueryUsing(fn (Builder $query) => ctype_digit(trim((string) $this->tableSearch))
+                ? $query->orderByRaw('clientes.nro_cliente = ? desc', [(int) trim((string) $this->tableSearch)])
+                : $query)
             ->defaultSort('id', 'desc')
             ->recordUrl(fn (Cliente $record) => static::getUrl(['cliente' => $record->id]))
             ->columns([
-                TextColumn::make('id')->label('ID cliente')->sortable()->searchable(),
+                TextColumn::make('nro_cliente')->label('ID cliente')->sortable()->searchable(),
+                // Sin columnas CI ni Teléfono (a pedido); el buscador igual
+                // los encuentra por CI o teléfono.
                 TextColumn::make('nombre_completo')
                     ->label('Nombre')
-                    ->searchable(['nombres', 'ap_paterno', 'ap_materno'])
+                    ->searchable(['nombres', 'ap_paterno', 'ap_materno', 'ci', 'telefono', 'whatsapp'])
                     ->sortable(['nombres']),
-                TextColumn::make('ci')->label('CI')->searchable()->placeholder('—'),
-                TextColumn::make('telefono')
-                    ->label('Teléfono')
-                    ->formatStateUsing(fn (?string $state) => TelefonoColumna::html($state))
-                    ->html()
-                    ->searchable(),
-                TextColumn::make('procesos')
-                    ->label('Proceso(s) activo(s)')
-                    ->state(fn (Cliente $record): array => $record->casos
-                        ->map(fn (Caso $c) => 'N° '.$c->id.' · '.$c->materia_legal.($c->delito?->delito ? ' · '.$c->delito->delito : ''))
-                        ->all())
-                    ->listWithLineBreaks()
-                    ->wrap()
-                    ->extraAttributes(['style' => 'max-width:22rem']),
+                // Sin "Proceso(s) activo(s)" (a pedido): los casos se ven al
+                // entrar al cliente.
                 TextColumn::make('saldo_gastos')
                     ->label('Saldo gastos')
                     ->formatStateUsing(fn ($state) => self::bs((float) $state))
@@ -320,8 +315,8 @@ class RegistrarGastos extends Page implements HasTable
             ])
             ->recordActions([
                 Action::make('verGastos')
-                    ->label($this->soloLectura() ? 'Ver gastos' : 'Gastos judiciales')
-                    ->icon('heroicon-o-receipt-percent')
+                    ->label($this->soloLectura() ? 'Ver gastos' : 'Registrar gasto')
+                    ->icon($this->soloLectura() ? 'heroicon-o-receipt-percent' : 'heroicon-o-plus')
                     ->button()
                     ->size('sm')
                     ->url(fn (Cliente $record) => static::getUrl(['cliente' => $record->id])),
@@ -348,8 +343,15 @@ class RegistrarGastos extends Page implements HasTable
 
     protected function getHeaderActions(): array
     {
-        // El formulario va en la página (ver form()): sin botones arriba.
-        return [];
+        // Con un cliente elegido: volver a la lista de clientes.
+        return [
+            Action::make('volverLista')
+                ->label('Volver a la lista')
+                ->icon('heroicon-m-arrow-uturn-left')
+                ->color('gray')
+                ->visible(fn () => $this->cliente !== null)
+                ->url(fn () => static::getUrl()),
+        ];
     }
 
     /** "Registrar ingreso o gasto" del cliente elegido: una o varias filas. */

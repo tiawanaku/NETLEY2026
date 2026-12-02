@@ -99,6 +99,15 @@ class Cliente extends Model implements AuthenticatableContract
         });
     }
 
+    /**
+     * "ID cliente" que ve el usuario (el de la lista de Clientes ejecutivos,
+     * la ficha y las migas): nro_cliente, no el id interno de la tabla.
+     */
+    public function getNumeroAttribute(): int
+    {
+        return (int) ($this->nro_cliente ?? $this->getKey());
+    }
+
     public function getNombreCompletoAttribute(): string
     {
         return trim("{$this->nombres} {$this->ap_paterno} {$this->ap_materno}");

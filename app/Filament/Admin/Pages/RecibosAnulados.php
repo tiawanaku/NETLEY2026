@@ -72,7 +72,7 @@ class RecibosAnulados extends Page implements HasTable
                     ->color('danger')
                     ->searchable(),
                 TextColumn::make('fecha_pago')->label('Fecha del pago')->date('d/m/Y')->sortable(),
-                TextColumn::make('caso.cliente_id')->label('ID cliente')->placeholder('—')->sortable(),
+                TextColumn::make('caso.cliente.nro_cliente')->label('ID cliente')->placeholder('—'),
                 TextColumn::make('caso.cliente.nombre_completo')->label('Cliente')->placeholder('—'),
                 TextColumn::make('caso_id')
                     ->label('Caso')

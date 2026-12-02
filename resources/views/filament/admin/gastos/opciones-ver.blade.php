@@ -8,7 +8,7 @@
             Por cliente
         </x-filament::tabs.item>
     </x-filament::tabs>
-    <p class="netley-gastos-opciones-nota">
-        {{ $this->vista === 'general' ? 'Todos los ingresos y gastos, del más reciente al más antiguo. Clic en una fila para ver los gastos de ese cliente.' : 'Clientes con gastos judiciales y su saldo.' }}
-    </p>
+    @if ($this->vista !== 'general')
+        <p class="netley-gastos-opciones-nota">Clientes con gastos judiciales y su saldo.</p>
+    @endif
 </div>

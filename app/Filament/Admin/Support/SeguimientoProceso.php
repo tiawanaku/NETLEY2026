@@ -208,16 +208,28 @@ class SeguimientoProceso
                         ->hiddenLabel()
                         ->content(new HtmlString('<span class="netley-inf-titulo">Informe</span>'))
                         ->columnSpanFull(),
+                    // Una sola fila, misma disposición que la ficha del solicitado:
+                    // Fecha | Hora | Responsable | Actuado | Detalle (12 columnas en
+                    // pantalla ancha); Pendiente y Alarma en la línea de abajo.
                     // Fecha y hora del equipo (resources/js/filament/ahora-local.js), editables.
+                    // Seis columnas iguales, alineadas con la ficha del solicitado
+                    // (.netley-sol-fila): Fecha | Hora | Responsable | Instancia |
+                    // Actuado | Detalle. Pendiente y Alarma en la línea de abajo.
                     DatePicker::make('fecha')->label('Fecha')->required()->extraInputAttributes([...self::ENTER_CAMPO, 'data-ahora' => 'fecha']),
                     TimePicker::make('hora')->label('Hora')->seconds(false)->extraInputAttributes([...self::ENTER_CAMPO, 'data-ahora' => 'hora']),
-                    self::selectActuado()->label('Actuado'),
                     self::selectResponsable($caso)->label('Responsable'),
-                    TextInput::make('detalle')->label('Detalle (qué se hizo)')->required()->maxLength(500)->columnSpanFull()->extraInputAttributes(self::ENTER_CAMPO),
+                    // La instancia es la del solicitado (solo lectura).
+                    Placeholder::make('instancia_informe')
+                        ->label('Instancia')
+                        ->content(fn (Get $get) => (filled($get('origen_id'))
+                            ? $caso->actuados()->whereKey($get('origen_id'))->value('instancia')
+                            : EtapasProceso::instanciaVigente($caso)) ?: 'Otros'),
+                    self::selectActuado()->label('Actuado'),
+                    TextInput::make('detalle')->label('Detalle')->required()->maxLength(500)->extraInputAttributes(self::ENTER_CAMPO),
                     Toggle::make('pendiente')->label('Pendiente')->onColor('warning'),
                     Toggle::make('alarma')->label('Alarma')->onColor('danger'),
                 ])
-                ->columns(['default' => 1, 'md' => 2, 'xl' => 4])
+                ->columns(['default' => 1, 'md' => 3, 'xl' => 6])
                 ->itemLabel(fn (array $state): string => filled($state['origen_id'] ?? null) ? 'Actuado solicitado' : 'Actuado realizado (no estaba solicitado)')
                 ->default([])
                 ->reorderable(false)

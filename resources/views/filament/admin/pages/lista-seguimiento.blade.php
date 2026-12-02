@@ -8,28 +8,41 @@
 @endphp
 
 <x-filament-panels::page>
-    <div class="netley-lseg-barra">
-        <p>
-            @if ($informe)
-                Registra en cada cliente los <strong>actuados realizados</strong>. Lo que no se concluya sigue pendiente mañana.
-            @else
-                Registra en cada cliente los <strong>actuados a realizar</strong>. Al guardar vuelves aquí para seguir con el próximo.
-            @endif
-        </p>
-        <div class="netley-lseg-botones">
-            <x-filament::button color="gray" size="sm" wire:click="marcarTodos">Marcar todos</x-filament::button>
-            <x-filament::button color="gray" size="sm" wire:click="desmarcarTodos">Desmarcar todos</x-filament::button>
+    {{-- Registrar actuados: sin texto de ayuda, sin Marcar/Desmarcar ni
+         casillas (servían para "Imprimir", que se quitó a pedido). --}}
+    @if ($informe)
+        <div class="netley-lseg-barra">
+            <p>Registra en cada cliente los <strong>actuados realizados</strong>. Lo que no se concluya sigue pendiente mañana.</p>
+            <div class="netley-lseg-botones">
+                <x-filament::button color="gray" size="sm" wire:click="marcarTodos">Marcar todos</x-filament::button>
+                <x-filament::button color="gray" size="sm" wire:click="desmarcarTodos">Desmarcar todos</x-filament::button>
+            </div>
         </div>
+    @endif
+
+    <div class="netley-pago-buscar">
+        <label for="netley-lseg-busqueda" class="netley-pago-buscar-etiqueta">Buscar cliente</label>
+        <x-filament::input.wrapper prefix-icon="heroicon-m-magnifying-glass">
+            <x-filament::input
+                id="netley-lseg-busqueda"
+                type="search"
+                autocomplete="off"
+                placeholder="ID cliente, nombre, apellido o CI"
+                wire:model.live.debounce.300ms="busqueda"
+            />
+        </x-filament::input.wrapper>
     </div>
 
     <div class="netley-lseg-tabla">
         @if ($casos->isEmpty())
-            <p class="netley-lseg-vacio">No tienes casos vigentes asignados.</p>
+            <p class="netley-lseg-vacio">
+                {{ filled(trim($busqueda)) ? 'Ningún cliente coincide con "'.trim($busqueda).'".' : 'No tienes casos vigentes asignados.' }}
+            </p>
         @else
             <table>
                 <thead>
                     <tr>
-                        <th class="netley-lseg-check"></th>
+                        @if ($informe)<th class="netley-lseg-check"></th>@endif
                         <th>ID Cliente</th>
                         <th>Nombre</th>
                         <th>Materia legal</th>
@@ -43,10 +56,12 @@
                             $hecho = $informe ? $caso->informe_hoy_count > 0 : $caso->seguimiento_hoy_count > 0;
                         @endphp
                         <tr wire:key="lseg-{{ $caso->id }}" @class(['netley-lseg-hecho' => $hecho])>
-                            <td class="netley-lseg-check">
-                                <input type="checkbox" wire:model.live="seleccionados" value="{{ $caso->id }}">
-                            </td>
-                            <td class="netley-lseg-id">ID {{ $caso->cliente_id }}<span>Caso N° {{ $caso->id }}</span></td>
+                            @if ($informe)
+                                <td class="netley-lseg-check">
+                                    <input type="checkbox" wire:model.live="seleccionados" value="{{ $caso->id }}">
+                                </td>
+                            @endif
+                            <td class="netley-lseg-id">ID {{ $caso->cliente?->numero ?? $caso->cliente_id }}<span>Caso N° {{ $caso->id }}</span></td>
                             <td>{{ $caso->cliente?->nombre_completo ?? 'Sin cliente' }}</td>
                             <td>{{ $caso->materia_legal }}</td>
                             <td>{{ $this::tipoProceso($caso) }}</td>
@@ -82,7 +97,7 @@
         @endif
     </div>
 
-    @if (count($seleccionados))
+    @if ($informe && count($seleccionados))
         <p class="netley-lseg-nota">{{ count($seleccionados) }} {{ count($seleccionados) === 1 ? 'cliente marcado' : 'clientes marcados' }}: "Imprimir" saldrá solo con {{ count($seleccionados) === 1 ? 'ese' : 'esos' }}.</p>
     @endif
 </x-filament-panels::page>

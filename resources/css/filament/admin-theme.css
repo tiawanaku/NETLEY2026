@@ -927,3 +927,29 @@
 /* Ver gastos: opciones General / Por cliente. */
 .netley-gastos-opciones { display: flex; flex-direction: column; gap: .5rem; margin-bottom: .75rem; }
 .netley-gastos-opciones-nota { margin: 0; font-size: .85rem; color: rgb(107 114 128); }
+
+/* Registrar actuados: cliente al principio del formulario. */
+.netley-reg-cliente { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; padding: .55rem .8rem; border-radius: .5rem; background: rgb(35 63 148 / .07); border-left: 4px solid rgb(35 63 148); }
+.dark .netley-reg-cliente { background: rgb(165 185 240 / .08); border-left-color: rgb(165 185 240); }
+.netley-reg-cliente > span { font-size: .75rem; color: rgb(107 114 128); text-transform: uppercase; letter-spacing: .05em; }
+.netley-reg-cliente > strong { font-size: .95rem; }
+
+/* Ficha del solicitado: Actuado y Detalle en su propia línea, un poco más visibles. */
+.netley-sol-datos dd.netley-sol-destacado { font-size: .92rem; font-weight: 600; }
+
+/* Ficha del solicitado: Fecha · Hora · Responsable · Instancia · Actuado · Detalle en una fila. */
+.netley-sol-datos.netley-sol-fila { grid-template-columns: 6.5rem 4rem minmax(9rem, 1.4fr) minmax(6rem, 1fr) minmax(7rem, 1fr) minmax(10rem, 2fr); }
+.netley-sol-fila dd { overflow-wrap: anywhere; }
+@media (max-width: 64rem) {
+    .netley-sol-datos.netley-sol-fila { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* Ficha del solicitado alineada con el informe de abajo: mismas 6 columnas
+   iguales y el mismo espacio entre columnas que la grilla de Filament. */
+.netley-sol-datos.netley-sol-fila { grid-template-columns: repeat(6, minmax(0, 1fr)); column-gap: 1.5rem; }
+@media (max-width: 80rem) {
+    .netley-sol-datos.netley-sol-fila { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* Línea secundaria dentro de una celda (ej. "Proceso N° 94", "2 movimientos"). */
+.netley-lseg-sub { display: block; font-size: .72rem; font-weight: 400; color: rgb(107 114 128); }

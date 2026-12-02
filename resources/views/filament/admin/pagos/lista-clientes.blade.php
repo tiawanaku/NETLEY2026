@@ -39,7 +39,7 @@
             <tbody>
                 @foreach ($clientes as $c)
                     <tr wire:key="cli-{{ $c->id }}" class="netley-fila-clic" wire:click="elegirCliente({{ $c->id }})">
-                        <td class="netley-lseg-id">ID {{ $c->id }}</td>
+                        <td class="netley-lseg-id">ID {{ $c->numero }}</td>
                         <td>{{ $c->nombre_completo }}</td>
                         <td>{{ $c->ci ?: '—' }}</td>
                         <td>{{ $c->telefono ?: ($c->whatsapp ?: '—') }}</td>

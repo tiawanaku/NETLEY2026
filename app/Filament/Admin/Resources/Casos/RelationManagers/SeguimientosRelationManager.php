@@ -110,10 +110,26 @@ class SeguimientosRelationManager extends RelationManager
                     ->modalHeading('Registrar actuados')
                     ->modalWidth(Width::SevenExtraLarge)
                     ->schema(fn () => [
+                        // Al principio: ID y nombre del cliente (y N° de caso).
+                        \Filament\Forms\Components\Placeholder::make('cliente_registro')
+                            ->hiddenLabel()
+                            ->content(fn () => new HtmlString(
+                                '<div class="netley-reg-cliente"><span>Cliente</span><strong>ID '.e($this->caso()->cliente?->numero ?? $this->caso()->cliente_id).' · '
+                                .e($this->caso()->cliente?->nombre_completo ?? 'Sin cliente').'</strong><span>Caso N° '.e($this->caso()->id).'</span></div>'
+                            )),
                         ...SeguimientoProceso::formularioSeguimiento($this->caso()),
                         \Filament\Schemas\Components\View::make('filament.admin.casos.confirmar-guardar')
-                            ->viewData(['mensaje' => '¿Guardar los actuados registrados?']),
+                            ->viewData([
+                                'mensaje' => '¿Guardar los actuados registrados?',
+                                'mensajeCancelar' => '¿Cancelar el registro de actuados? Lo que llenaste no se guardará.',
+                            ]),
                     ])
+                    // Cerrar (X, Cancelar, clic fuera o Escape) pregunta antes
+                    // (ver casos/confirmar-guardar.blade.php): el modal no se
+                    // cierra solo.
+                    ->closeModalByClickingAway(false)
+                    ->closeModalByEscaping(false)
+                    ->modalCancelAction(fn (Action $action) => $action->extraAttributes(['data-confirmar-cancelar' => 'true']))
                     // Guardar pide confirmación (Sí a la izquierda, No a la
                     // derecha); "Sí" envía el formulario. Con Enter: los
                     // campos avanzan solos hasta Guardar, y Enter otra vez
@@ -171,7 +187,10 @@ class SeguimientosRelationManager extends RelationManager
             ->get();
 
         return [
-            'acciones' => array_filter($this->getTable()->getHeaderActions(), fn ($a) => $a->isVisible()),
+            // Sin el botón "Registrar actuados realizados" en la ficha (a pedido): la
+            // acción sigue registrada para abrirse desde Seguimiento › Registrar
+            // actuados realizados (?seguimiento=informe).
+            'acciones' => array_filter($this->getTable()->getHeaderActions(), fn ($a) => $a->isVisible() && $a->getName() !== 'registrarInforme'),
             'etapas' => EtapasProceso::de($caso),
             'ultimo' => SeguimientoProceso::ultimo($caso),
             'pendientes' => $pendientes,

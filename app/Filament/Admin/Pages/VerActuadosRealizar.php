@@ -99,6 +99,16 @@ class VerActuadosRealizar extends Page
     }
 
     /**
+     * Ver actuados a realizar: solo la lista (e Imprimir). El botón
+     * "Registrar informe" de cada actuado va en "Registrar actuados
+     * realizados" (InformeSeguimientoDiario, que hereda de esta página).
+     */
+    public function conRegistro(): bool
+    {
+        return false;
+    }
+
+    /**
      * Actuado pendiente de la lista (respeta el mismo alcance: un abogado
      * solo los de sus casos); null si no está en la lista.
      */
@@ -116,8 +126,10 @@ class VerActuadosRealizar extends Page
     public function registrarInformeAction(): Action
     {
         return Action::make('registrarInforme')
+            ->visible(fn () => $this->conRegistro())
             ->modalHeading('Registrar informe del actuado')
-            ->modalWidth(\Filament\Support\Enums\Width::FiveExtraLarge)
+            // Ancha: la ficha del solicitado y el informe van en una sola fila.
+            ->modalWidth(\Filament\Support\Enums\Width::SevenExtraLarge)
             ->schema(fn (array $arguments) => ($a = $this->actuadoDeLista($arguments))
                 ? \App\Filament\Admin\Support\SeguimientoProceso::formularioInforme($a->caso, soloUno: true)
                 : [])
@@ -136,6 +148,8 @@ class VerActuadosRealizar extends Page
                 }
 
                 \App\Filament\Admin\Support\SeguimientoProceso::guardarInforme($a->caso, $data);
+                // La lista se calculó antes de guardar: se recalcula sin el actuado concluido.
+                unset($this->grupos);
                 \Filament\Notifications\Notification::make()->title('Informe registrado')->success()->send();
             });
     }

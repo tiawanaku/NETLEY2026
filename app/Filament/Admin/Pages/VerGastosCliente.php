@@ -22,7 +22,7 @@ use Livewire\Attributes\Url;
  *  - General: todos los movimientos, del más reciente al más antiguo.
  *  - Por cliente: los clientes con gastos y su saldo; al elegir uno, sus
  *    ingresos, gastos y saldo.
- * La lista agrupada por cliente con filtros y totales es "Lista total" (VerGastos).
+ * La lista agrupada por cliente con filtros y totales es "Lista gastos" (VerGastos, en Estadísticas).
  */
 class VerGastosCliente extends RegistrarGastos
 {
@@ -52,7 +52,11 @@ class VerGastosCliente extends RegistrarGastos
 
     public function getTitle(): string
     {
-        return $this->cliente ? 'Gastos judiciales' : 'Ver gastos';
+        return match (true) {
+            $this->caso !== null => 'Detalle de gastos del proceso N° '.$this->caso->id,
+            $this->cliente !== null => 'Gastos judiciales del cliente',
+            default => 'Ver gastos',
+        };
     }
 
     protected function migas(): array
@@ -81,11 +85,65 @@ class VerGastosCliente extends RegistrarGastos
         return $this->clienteId ? $this->consultaClientes()->find($this->clienteId) : null;
     }
 
+    /** Caso elegido dentro del cliente (?caso=ID): su detalle de gastos. */
+    #[Url(as: 'caso')]
+    public ?int $casoId = null;
+
+    /** Caso del cliente elegido (null si no es suyo o no se eligió). */
+    public function getCasoProperty(): ?\App\Models\Caso
+    {
+        return $this->cliente && $this->casoId
+            ? $this->cliente->casos()->withTrashed()->with('delito')->find($this->casoId)
+            : null;
+    }
+
+    /**
+     * Casos del cliente: los mismos que la tabla "Datos del proceso" de su
+     * ficha (los no cerrados) más los cerrados que tengan gastos, con sus
+     * totales de gastos judiciales.
+     *
+     * @return \Illuminate\Support\Collection<int, \App\Models\Caso>
+     */
+    public function getCasosClienteProperty(): \Illuminate\Support\Collection
+    {
+        if (! $this->cliente) {
+            return collect();
+        }
+
+        $suma = fn (string $tipo) => GastoJudicial::query()
+            ->selectRaw('coalesce(sum(monto), 0)')
+            ->whereColumn('gastos_judiciales.caso_id', 'casos.id')
+            ->where('tipo', $tipo);
+
+        return $this->cliente->casos()
+            ->where(fn ($q) => $q->where('estado', '!=', \App\Enums\EstadoCaso::Cerrado)->orWhereHas('gastos'))
+            ->with(['personal', 'delito', 'delitosDenunciados', 'planesPago', 'casosDerivados'])
+            ->withCount('gastos as movimientos')
+            ->addSelect(['ingresos' => $suma('caja_chica'), 'gastos_total' => $suma('gasto')])
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    /** @return \Illuminate\Support\Collection<int, GastoJudicial> */
+    public function getMovimientosCasoProperty(): \Illuminate\Support\Collection
+    {
+        return $this->caso
+            ? GastoJudicial::query()->where('caso_id', $this->caso->id)->with('personal')->orderByDesc('fecha')->orderByDesc('id')->get()
+            : collect();
+    }
+
+    public function urlDetalleCaso(int $casoId): string
+    {
+        return static::getUrl(['vista' => 'cliente', 'cliente' => $this->clienteId, 'caso' => $casoId]);
+    }
+
     public function content(Schema $schema): Schema
     {
         return $schema->components([
             View::make('filament.admin.gastos.opciones-ver')->visible(fn () => $this->cliente === null),
-            View::make('filament.admin.gastos.cliente')->visible(fn () => $this->cliente !== null),
+            // Cliente elegido: sus casos con sus gastos; con un caso, el detalle.
+            View::make('filament.admin.gastos.casos-cliente')->visible(fn () => $this->cliente !== null && $this->caso === null),
+            View::make('filament.admin.gastos.detalle-caso')->visible(fn () => $this->caso !== null),
             EmbeddedTable::make()->visible(fn () => $this->cliente === null),
         ]);
     }
@@ -97,43 +155,70 @@ class VerGastosCliente extends RegistrarGastos
                 ->recordUrl(fn (Cliente $record) => static::getUrl(['vista' => 'cliente', 'cliente' => $record->id]));
         }
 
-        // General: todos los movimientos, el más reciente primero.
+        // General: una fila por RESPONSABLE y FECHA (la más reciente primero),
+        // con sus totales; "Ver" abre el detalle de cada ingreso y gasto.
+        // La clave de la fila es el menor id del grupo (para las acciones).
         return $table
-            ->query(GastoJudicial::query()->with(['cliente', 'personal']))
-            ->defaultSort(fn (Builder $query) => $query->orderByDesc('fecha')->orderByDesc('id'))
+            ->query(GastoJudicial::query()
+                ->selectRaw("MIN(gastos_judiciales.id) as id, gastos_judiciales.personal_id, gastos_judiciales.fecha,
+                    COUNT(*) as movimientos,
+                    COUNT(DISTINCT gastos_judiciales.cliente_id) as clientes,
+                    SUM(CASE WHEN gastos_judiciales.tipo = 'gasto' THEN 0 ELSE gastos_judiciales.monto END) as ingresos,
+                    SUM(CASE WHEN gastos_judiciales.tipo = 'gasto' THEN gastos_judiciales.monto ELSE 0 END) as gastos")
+                ->groupBy('gastos_judiciales.personal_id', 'gastos_judiciales.fecha')
+                ->with('personal'))
+            ->defaultSort(fn (Builder $query) => $query->orderByDesc('fecha'))
             ->columns([
                 TextColumn::make('fecha')->label('Fecha')->date('d-m-Y'),
-                TextColumn::make('monto')
-                    ->label('Monto Bs.')
-                    ->state(fn (GastoJudicial $r) => $r->importe)
+                TextColumn::make('personal.nombre_completo')->label('Responsable')->placeholder('Sin responsable'),
+                TextColumn::make('movimientos')->label('Movimientos')->alignCenter(),
+                TextColumn::make('clientes')->label('Clientes')->alignCenter(),
+                TextColumn::make('ingresos')->label('Ingresos (+)')->formatStateUsing(fn ($state) => self::bs((float) $state))->color('success'),
+                TextColumn::make('gastos')->label('Gastos (−)')->formatStateUsing(fn ($state) => self::bs(-(float) $state))->color('danger'),
+                TextColumn::make('saldo_dia')
+                    ->label('Saldo')
+                    ->state(fn (GastoJudicial $r) => (float) $r->ingresos - (float) $r->gastos)
                     ->formatStateUsing(fn ($state) => self::bs((float) $state))
-                    ->color(fn (GastoJudicial $r) => $r->tipo === 'gasto' ? 'danger' : 'success')
                     ->weight('semibold'),
-                TextColumn::make('tipo')->label('Tipo')->formatStateUsing(fn ($state) => GastoJudicial::TIPOS[$state] ?? $state),
-                TextColumn::make('detalle')->label('Detalle')->wrap()->searchable(),
-                IconColumn::make('con_recibo')->label('Recibo / factura')->boolean()->alignCenter(),
-                TextColumn::make('cliente_id')->label('ID cliente'),
-                TextColumn::make('cliente.nombre_completo')
-                    ->label('Cliente')
-                    ->searchable(query: fn (Builder $query, string $search) => $query->whereHas('cliente', fn ($q) => $q
-                        ->where('nombres', 'like', "%{$search}%")
-                        ->orWhere('ap_paterno', 'like', "%{$search}%")
-                        ->orWhere('ap_materno', 'like', "%{$search}%"))),
-                TextColumn::make('caso_id')->label('Proceso')->formatStateUsing(fn ($state) => $state ? 'N° '.$state : '—')->placeholder('—'),
-                TextColumn::make('personal.nombre_completo')->label('Responsable')->placeholder('—'),
             ])
-            ->recordUrl(fn (GastoJudicial $r) => static::getUrl(['vista' => 'cliente', 'cliente' => $r->cliente_id]))
+            ->recordActions([
+                Action::make('verDetalle')
+                    ->label('Ver')
+                    ->icon('heroicon-o-eye')
+                    ->button()
+                    ->size('sm')
+                    ->color('gray')
+                    ->modalHeading(fn (GastoJudicial $record) => 'Ingresos y gastos del '.$record->fecha?->format('d-m-Y').' · '.($record->personal?->nombre_completo ?? 'Sin responsable'))
+                    ->modalWidth(\Filament\Support\Enums\Width::SixExtraLarge)
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Cerrar')
+                    ->modalContent(fn (GastoJudicial $record) => view('filament.admin.gastos.detalle-dia', [
+                        'movimientos' => GastoJudicial::query()
+                            ->with(['cliente', 'caso'])
+                            ->whereDate('fecha', $record->fecha)
+                            ->when($record->personal_id, fn ($q, $id) => $q->where('personal_id', $id), fn ($q) => $q->whereNull('personal_id'))
+                            ->orderBy('cliente_id')->orderBy('id')
+                            ->get(),
+                    ])),
+            ])
             ->emptyStateHeading('Sin gastos judiciales registrados');
     }
 
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('volverLista')
-                ->label('Volver al listado')
+            // En el detalle de un caso: vuelve a los casos del cliente.
+            Action::make('volverCasos')
+                ->label('Volver a los casos del cliente')
                 ->icon('heroicon-m-arrow-uturn-left')
                 ->color('gray')
-                ->visible(fn () => $this->cliente !== null)
+                ->visible(fn () => $this->caso !== null)
+                ->url(fn () => static::getUrl(['vista' => 'cliente', 'cliente' => $this->clienteId])),
+            Action::make('volverLista')
+                ->label('Volver a la lista de clientes')
+                ->icon('heroicon-m-arrow-uturn-left')
+                ->color('gray')
+                ->visible(fn () => $this->cliente !== null && $this->caso === null)
                 ->url(fn () => static::getUrl(['vista' => 'cliente'])),
         ];
     }

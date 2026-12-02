@@ -7,7 +7,7 @@
             <div>
                 <span class="netley-pago-elegido-etiqueta">Cliente</span>
                 <strong>{{ $this->cliente->nombre_completo }}</strong>
-                <span class="netley-pago-elegido-datos">ID cliente {{ $this->cliente->id }} · CI {{ $this->cliente->ci }}</span>
+                <span class="netley-pago-elegido-datos">ID cliente {{ $this->cliente->numero }} · CI {{ $this->cliente->ci }}</span>
             </div>
             <x-filament::button color="gray" icon="heroicon-m-arrow-uturn-left" wire:click="cambiarCliente">
                 Volver al listado
@@ -19,7 +19,7 @@
             <div class="netley-rp" wire:key="rp-{{ $caso->id }}">
                 <h3 class="netley-rp-titulo">RESUMEN DE PAGO <span>Proceso N° {{ $caso->id }}{{ $caso->estado ? ' · '.$caso->estado->getLabel() : '' }}</span></h3>
                 <dl class="netley-rp-datos">
-                    <dt>ID cliente</dt><dd>{{ $caso->cliente_id }}</dd>
+                    <dt>ID cliente</dt><dd>{{ $caso->cliente?->numero ?? $caso->cliente_id }}</dd>
                     <dt>Cliente</dt><dd>{{ $caso->cliente?->nombre_completo }}</dd>
                     <dt>Materia legal</dt><dd>{{ $caso->materia_legal }}</dd>
                     <dt>Tipo de proceso</dt><dd>{{ $caso->delito?->delito ?? $caso->delito_texto ?? '—' }}</dd>

@@ -43,8 +43,9 @@ class DatosInstancia
 
         return Group::make([
             Group::make([
-                $texto(self::CAMPO.'.fiscalia.fiscalia_num', 'Ministerio Público')
-                    ->placeholder('Ej.: Fiscalía Especializada en Delitos de Violencia Sexual y en Razón de Género')
+                // Se elige del catálogo de fiscalías (ver CatalogoJuzgados::fiscalia).
+                CatalogoJuzgados::fiscalia(self::CAMPO.'.fiscalia.fiscalia_num', $deshabilitado)
+                    ->label('Ministerio Público')
                     ->columnSpanFull()->extraFieldWrapperAttributes(['class' => 'netley-fila-completa']),
                 $texto(self::CAMPO.'.fiscalia.nombre_fiscal', 'Fiscal'),
                 $texto(self::CAMPO.'.fiscalia.secretaria', 'Secretaria'),
@@ -52,9 +53,9 @@ class DatosInstancia
                 $texto(self::CAMPO.'.fiscalia.otro_funcionario', 'Otro funcionario'),
             ])->columns(['default' => 1, 'lg' => 2])->columnSpanFull()->visible($penal),
             Group::make([
-                $texto(self::CAMPO.'.juzgado.juzgado_num', 'Juzgado')
+                // Se elige del catálogo de juzgados (ver CatalogoJuzgados).
+                CatalogoJuzgados::make(self::CAMPO.'.juzgado.juzgado_num', $deshabilitado)
                     ->label(fn (Get $get) => self::esPenal($get) ? 'Órgano judicial' : 'Juzgado')
-                    ->placeholder(fn (Get $get) => self::esPenal($get) ? 'Ej.: Juzgado de Instrucción Penal N° 14' : 'Ej.: Juzgado Público de Familia N° 3')
                     ->columnSpanFull()->extraFieldWrapperAttributes(['class' => 'netley-fila-completa']),
                 $texto(self::CAMPO.'.juzgado.nombre_juez', 'Juez'),
                 $texto(self::CAMPO.'.juzgado.secretaria', 'Secretaria'),
