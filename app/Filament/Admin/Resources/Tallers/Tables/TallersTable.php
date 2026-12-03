@@ -15,6 +15,9 @@ class TallersTable
     public static function configure(Table $table): Table
     {
         return $table
+            // Búsqueda con el selector "buscar en" (campos de la página: camposBusqueda()).
+            ->searchable()
+            ->searchUsing(fn (\Illuminate\Database\Eloquent\Builder $query, string $search, $livewire) => method_exists($livewire, 'aplicarBusqueda') ? $livewire->aplicarBusqueda($query, $search) : $query)
             ->columns([
                 TextColumn::make('nombres')->searchable(['nombres', 'ap_paterno', 'ap_materno']),
                 TextColumn::make('telefono')->label('Teléfono')->searchable()->formatStateUsing(fn (?string $state): ?string => Telefono::formatear($state)),

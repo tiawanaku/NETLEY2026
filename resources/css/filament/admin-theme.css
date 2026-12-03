@@ -953,3 +953,101 @@
 
 /* Línea secundaria dentro de una celda (ej. "Proceso N° 94", "2 movimientos"). */
 .netley-lseg-sub { display: block; font-size: .72rem; font-weight: 400; color: rgb(107 114 128); }
+
+/* Barra de búsqueda con "buscar por" al borde derecho (busqueda/selector-campo):
+   barra y selector como una sola pieza — misma altura, borde compartido y
+   esquinas redondeadas solo en los extremos. */
+.netley-buscar-fila { display: flex; align-items: stretch; gap: 0; }
+.netley-buscar-fila > .fi-input-wrp:first-child { flex: 1 1 auto; min-width: 0; }
+.netley-buscar-por { flex: 0 0 auto; display: flex; }
+.netley-buscar-por .fi-input-wrp {
+    width: 11rem;
+    background-color: rgb(249 250 251) !important;
+}
+.dark .netley-buscar-por .fi-input-wrp { background-color: rgb(255 255 255 / .04) !important; }
+.netley-buscar-por select { font-weight: 500; cursor: pointer; }
+
+/* Barras propias (Seguimiento, Pagos). */
+.netley-buscar-fila > .fi-input-wrp:first-child { border-start-end-radius: 0; border-end-end-radius: 0; }
+.netley-buscar-fila > .netley-buscar-por .fi-input-wrp { border-start-start-radius: 0; border-end-start-radius: 0; margin-inline-start: -1px; }
+
+/* Barra de las tablas (Clientes, Gastos, Pagos anulados): se anula el
+   espacio que Filament deja entre la lupa y lo siguiente, y se unen. */
+.fi-ta-search-field:has(+ .netley-buscar-por) .fi-input-wrp { border-start-end-radius: 0; border-end-end-radius: 0; }
+.fi-ta-search-field + .netley-buscar-por { margin-inline-start: calc(var(--spacing, .25rem) * -4 - 1px); }
+.fi-ta-search-field + .netley-buscar-por .fi-input-wrp { border-start-start-radius: 0; border-end-start-radius: 0; }
+
+/* El borde resaltado al escribir o elegir queda por encima del vecino. */
+.netley-buscar-fila .fi-input-wrp:focus-within,
+.fi-ta-search-field .fi-input-wrp:focus-within,
+.netley-buscar-por .fi-input-wrp:focus-within { position: relative; z-index: 1; }
+
+@media (max-width: 40rem) {
+    .netley-buscar-por .fi-input-wrp { width: 8.5rem; }
+}
+
+/* "X" arriba a la derecha de cada pantalla (boton-cerrar): vuelve a la vista anterior. */
+.netley-cerrar {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 2.25rem; height: 2.25rem; border-radius: 9999px;
+    color: rgb(75 85 99); background: transparent; border: 1px solid rgb(229 231 235);
+    transition: background-color .15s, color .15s, border-color .15s;
+}
+.netley-cerrar:hover { background: rgb(254 226 226); color: rgb(185 28 28); border-color: rgb(252 165 165); }
+.netley-cerrar:focus-visible { outline: 2px solid rgb(59 130 246); outline-offset: 2px; }
+.netley-cerrar-icono { width: 1.25rem; height: 1.25rem; }
+.dark .netley-cerrar { color: rgb(209 213 219); border-color: rgb(255 255 255 / .15); }
+.dark .netley-cerrar:hover { background: rgb(127 29 29 / .4); color: rgb(254 202 202); }
+/* La X siempre a la derecha de la cabecera, aunque no haya otros botones. */
+.fi-header-actions-ctn { margin-inline-start: auto; }
+/* Ruta de navegación y botones de la cabecera (con la X) en la misma línea:
+   Filament baja los botones para alinearlos con el título grande, que aquí
+   no se muestra (ver Concerns\MigasDeNavegacion). */
+.fi-header { align-items: center; }
+.fi-header.fi-header-has-breadcrumbs .fi-header-actions-ctn { margin-top: 0; }
+.fi-header .fi-breadcrumbs { margin-bottom: 0; }
+
+/* "Registrar informe del actuado": tabla Solicitado (solo lectura) / Informe (editable). */
+.netley-inf-tabla-wrap { overflow-x: auto; }
+.netley-inf-tabla { width: 100%; min-width: 64rem; border-collapse: separate; border-spacing: 0; font-size: .85rem; table-layout: fixed; }
+.netley-inf-tabla thead th { text-align: left; font-weight: 600; font-size: .75rem; color: rgb(75 85 99); padding: .45rem .5rem; border-bottom: 1px solid rgb(229 231 235); white-space: nowrap; }
+.netley-inf-tabla tbody th { text-align: left; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: .5rem; vertical-align: middle; }
+.netley-inf-tabla td { padding: .45rem .5rem; vertical-align: middle; overflow-wrap: anywhere; }
+.netley-inf-tabla .netley-c { text-align: center; }
+.netley-inf-solicitado th, .netley-inf-solicitado td { background: rgb(35 63 148 / .06); color: rgb(31 41 55); }
+.netley-inf-solicitado th { color: rgb(35 63 148); border-start-start-radius: .5rem; }
+.netley-inf-solicitado th .netley-lseg-vencido { display: block; font-size: .68rem; text-transform: none; letter-spacing: 0; }
+.netley-inf-informe th { color: rgb(21 128 61); }
+.netley-inf-informe th, .netley-inf-informe td { border-bottom: 1px solid rgb(229 231 235); }
+.netley-inf-fijo { color: rgb(107 114 128); }
+.netley-inf-nuevo { font-style: italic; color: rgb(21 128 61); }
+.dark .netley-inf-solicitado th, .dark .netley-inf-solicitado td { background: rgb(165 185 240 / .08); color: inherit; }
+.dark .netley-inf-solicitado th { color: rgb(165 185 240); }
+/* Detalle del informe: crece hacia abajo para ver todo el texto. */
+.netley-inf-informe td, .netley-inf-informe th { vertical-align: top; }
+.netley-inf-informe th { padding-top: .95rem; }
+.netley-inf-informe td.netley-c { padding-top: .95rem; }
+.netley-inf-detalle { display: block; width: 100%; resize: none; overflow: hidden; min-height: 2.25rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; field-sizing: content; }
+/* Ver actuados a realizar: fila marcada para imprimir. */
+.netley-lseg-tabla tr.netley-var-marcada td { background: rgb(35 63 148 / .07); }
+.dark .netley-lseg-tabla tr.netley-var-marcada td { background: rgb(165 185 240 / .1); }
+.netley-lseg-tabla .netley-lseg-check { text-align: center; }
+.netley-lseg-tabla .netley-lseg-check input { cursor: pointer; }
+/* Ver actuados a realizar: Marcar todos / Desmarcar todos, antes de las tablas. */
+.netley-var-marcar { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.netley-var-marcar-info { font-size: .85rem; font-weight: 600; color: rgb(35 63 148); }
+.dark .netley-var-marcar-info { color: rgb(165 185 240); }
+/* Ver actuados a realizar: columna Pendiente (Sí en rojo). */
+.netley-var-pendiente { display: inline-block; padding: .05rem .55rem; border-radius: 9999px; font-size: .75rem; font-weight: 700; color: rgb(185 28 28); background: rgb(254 226 226); }
+.dark .netley-var-pendiente { color: rgb(252 165 165); background: rgb(127 29 29 / .45); }
+.netley-var-no { font-size: .8rem; color: rgb(107 114 128); }
+.netley-lseg-tabla .netley-c { text-align: center; }
+/* Ver actuados a realizar / Registrar actuados realizados: Detalle más ancho;
+   las demás columnas se ajustan a su contenido. */
+.netley-lseg-tabla .netley-var-tabla { min-width: 1100px; }
+.netley-var-tabla th, .netley-var-tabla td { padding-inline: .6rem; }
+.netley-var-tabla .netley-var-detalle { width: 40%; min-width: 22rem; white-space: normal; overflow-wrap: anywhere; }
+.netley-var-tabla .netley-var-nombre { min-width: 11rem; }
+.netley-var-tabla .netley-var-actuado { min-width: 8rem; }
+.netley-var-tabla .netley-var-detalle { width: 32%; }
+.netley-lseg-tabla .netley-var-tabla { min-width: 1200px; }

@@ -6,16 +6,20 @@
 
 <div class="netley-pago-buscar">
     <label for="netley-pago-busqueda" class="netley-pago-buscar-etiqueta">Buscar cliente</label>
-    <x-filament::input.wrapper prefix-icon="heroicon-m-magnifying-glass">
-        <x-filament::input
-            id="netley-pago-busqueda"
-            type="search"
-            autofocus
-            autocomplete="off"
-            placeholder="Nombre, apellido, CI o teléfono del cliente"
-            wire:model.live.debounce.300ms="busqueda"
-        />
-    </x-filament::input.wrapper>
+    {{-- Barra y, al borde derecho, "buscar por" (Todos, ID cliente, …). --}}
+    <div class="netley-buscar-fila">
+        <x-filament::input.wrapper prefix-icon="heroicon-m-magnifying-glass">
+            <x-filament::input
+                id="netley-pago-busqueda"
+                type="search"
+                autofocus
+                autocomplete="off"
+                placeholder="Buscar…"
+                wire:model.live.debounce.300ms="busqueda"
+            />
+        </x-filament::input.wrapper>
+        @include('filament.admin.busqueda.selector-campo')
+    </div>
 </div>
 
 <div class="netley-lseg-tabla netley-lseg-tabla--normal">

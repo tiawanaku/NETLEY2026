@@ -50,7 +50,10 @@ class VerPagos extends Page
 
     protected function migas(): array
     {
-        return [['Pagos'], ['Resumen de pagos']];
+        // Con un cliente elegido, "Resumen de pagos" enlaza a la lista (la X vuelve ahí).
+        return $this->clienteId
+            ? [['Pagos'], ['Resumen de pagos', static::getUrl()], ['Cliente ID '.($this->cliente?->numero ?? $this->clienteId)]]
+            : [['Pagos'], ['Resumen de pagos']];
     }
 
     /** @return Collection<int, array> Un resumen por proceso del cliente, el más nuevo primero. */

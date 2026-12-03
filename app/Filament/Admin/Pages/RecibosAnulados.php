@@ -26,6 +26,7 @@ use Filament\Tables\Table;
 class RecibosAnulados extends Page implements HasTable
 {
     use InteractsWithTable;
+    use \App\Filament\Admin\Concerns\BusquedaPorCampo;
     use MigasDeNavegacion;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedReceiptRefund;
@@ -61,6 +62,9 @@ class RecibosAnulados extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
+            // Búsqueda con el selector "buscar por" (cliente del caso o NUREJ / CUD).
+            ->searchable()
+            ->searchUsing(fn (\Illuminate\Database\Eloquent\Builder $query, string $search) => $query->whereHas('caso', fn ($c) => \App\Support\BusquedaClientes::casos($c, $search, $this->campoBusqueda)))
             ->query(fn () => Pago::withoutGlobalScope('vigentes')
                 ->where('anulado', true)
                 ->with(['caso.cliente', 'reemplazadoPor']))

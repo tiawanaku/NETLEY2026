@@ -19,6 +19,7 @@ use Livewire\WithPagination;
 trait ListaClientesEjecutivos
 {
     use WithPagination;
+    use BusquedaPorCampo;
 
     /** Lo escrito en el cuadro de búsqueda. */
     public string $busqueda = '';
@@ -34,9 +35,9 @@ trait ListaClientesEjecutivos
 
     public function getClientesProperty(): LengthAwarePaginator
     {
-        $query = filled(trim($this->busqueda))
-            ? NuevoPago::consultaBusqueda($this->busqueda)
-            : Cliente::query()->whereHas('casos');
+        // Búsqueda con el selector "buscar por" (Todos, ID cliente, Nombre,
+        // CI, Teléfono, NUREJ, CUD): ver Support\BusquedaClientes.
+        $query = \App\Support\BusquedaClientes::clientes(Cliente::query()->whereHas('casos'), $this->busqueda, $this->campoBusqueda);
 
         return AlcancePersonal::clientesDelAbogado($query)
             ->withCount('casos')

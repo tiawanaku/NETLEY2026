@@ -126,6 +126,9 @@ class ConsultasTable
         };
 
         return $table
+            // Búsqueda con el selector "buscar en" (campos de la página: camposBusqueda()).
+            ->searchable()
+            ->searchUsing(fn (\Illuminate\Database\Eloquent\Builder $query, string $search, $livewire) => method_exists($livewire, 'aplicarBusqueda') ? $livewire->aplicarBusqueda($query, $search) : $query)
             ->columns($columnas)
             // Agendados: de la cita más próxima a la más lejana, según la
             // misma cita vigente que muestran F.Cita/Hora (Consulta::citaVigente:

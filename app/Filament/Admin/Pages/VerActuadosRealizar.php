@@ -40,6 +40,9 @@ class VerActuadosRealizar extends Page
     /** Filtro opcional: solo hasta esta fecha (incluye los sin fecha). */
     public ?string $hasta = null;
 
+    /** Filas marcadas (ids de actuados): "Imprimir" sale solo con ellas; sin marcar, con todas. */
+    public array $seleccionados = [];
+
     public static function canAccess(): bool
     {
         return auth()->user()?->puede('seguimiento_diario') ?? false;
@@ -72,6 +75,8 @@ class VerActuadosRealizar extends Page
                 ->when($ids !== null, fn ($q2) => $q2->whereHas('personal', fn ($q3) => $q3->whereIn('personal.id', $ids))))
             ->when(filled($this->hasta), fn ($q) => $q->where(fn ($q2) => $q2->whereNull('fecha')->orWhereDate('fecha', '<=', $this->hasta)))
             ->with(['caso.cliente', 'personal'])
+            // "Pendiente": ya se informó y se marcó Pendiente (hay que volver a hacerlo).
+            ->withExists(['informes as informe_pendiente' => fn ($q) => $q->where('pendiente', true)])
             ->orderByRaw('fecha is null')->orderBy('fecha')->orderBy('hora')->orderBy('id')
             ->get()
             ->groupBy(fn (ActuadoCaso $a) => $a->instancia_tipo.'|'.($a->instancia_tipo === 'otros' ? '' : trim((string) $a->instancia)))
@@ -82,6 +87,45 @@ class VerActuadosRealizar extends Page
 
                 return [$etiqueta.($nombre !== '' ? ': '.$nombre : '') => $lista];
             });
+    }
+
+    /** Botón "Marcar todos": todas las filas de la lista. */
+    public function marcarTodos(): void
+    {
+        $this->seleccionados = $this->grupos->flatten(1)->pluck('id')->map(fn ($id) => (string) $id)->all();
+    }
+
+    /** Botón "Desmarcar todos". */
+    public function desmarcarTodos(): void
+    {
+        $this->seleccionados = [];
+    }
+
+    /**
+     * Casilla de la cabecera de un grupo (juzgado/fiscalía): si todas sus
+     * filas ya están marcadas las desmarca; si no, las marca todas.
+     */
+    public function alternarGrupo(array $ids): void
+    {
+        $ids = array_map('strval', $ids);
+        $todas = array_diff($ids, $this->seleccionados) === [];
+
+        $this->seleccionados = $todas
+            ? array_values(array_diff($this->seleccionados, $ids))
+            : array_values(array_unique([...$this->seleccionados, ...$ids]));
+    }
+    /** Grupos para imprimir: solo las filas marcadas (si hay), sin grupos vacíos. */
+    protected function gruposAImprimir(): Collection
+    {
+        $marcados = array_map('intval', $this->seleccionados);
+
+        if ($marcados === []) {
+            return $this->grupos;
+        }
+
+        return $this->grupos
+            ->map(fn (Collection $lista) => $lista->filter(fn (ActuadoCaso $a) => in_array($a->id, $marcados, true))->values())
+            ->filter(fn (Collection $lista) => $lista->isNotEmpty());
     }
 
     public static function nurej(?Caso $caso): string
@@ -158,11 +202,11 @@ class VerActuadosRealizar extends Page
     {
         return [
             Action::make('imprimir')
-                ->label('Imprimir')
+                ->label(fn () => count($this->seleccionados) ? 'Imprimir marcados ('.count($this->seleccionados).')' : 'Imprimir')
                 ->icon('heroicon-o-printer')
                 ->action(fn () => response()->streamDownload(
                     fn () => print (Pdf::loadView('pdf.actuados-a-realizar', [
-                        'grupos' => $this->grupos,
+                        'grupos' => $this->gruposAImprimir(),
                         'fecha' => now(),
                         'hasta' => $this->hasta,
                         'responsable' => auth()->user()?->personal?->nombre_completo ?? auth()->user()?->name,

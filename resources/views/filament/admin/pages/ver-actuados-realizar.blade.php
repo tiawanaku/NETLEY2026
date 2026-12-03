@@ -2,52 +2,72 @@
 @php $grupos = $this->grupos; @endphp
 
 <x-filament-panels::page>
-    <div class="netley-lseg-barra">
-        <p>
-            @if ($this->conRegistro())
-                Actuados pendientes de todos los clientes: usa <strong>Registrar informe</strong> en cada uno para anotar qué se hizo.
-            @else
-                Actuados pendientes de todos los clientes, por juzgado y fiscalía.
+    {{-- Sin texto ni filtro "Hasta el" (a pedido). Ver actuados a realizar: casillas para imprimir solo las filas marcadas. --}}
+    @php $conCasillas = ! $this->conRegistro(); @endphp
+
+    @if ($conCasillas && $grupos->isNotEmpty())
+        <div class="netley-var-marcar">
+            <x-filament::button color="gray" size="sm" icon="heroicon-m-check-circle" wire:click="marcarTodos">Marcar todos</x-filament::button>
+            <x-filament::button color="gray" size="sm" icon="heroicon-m-x-circle" wire:click="desmarcarTodos" :disabled="! count($seleccionados)">Desmarcar todos</x-filament::button>
+            @if (count($seleccionados))
+                <span class="netley-var-marcar-info">{{ count($seleccionados) }} {{ count($seleccionados) === 1 ? 'marcado' : 'marcados' }}</span>
             @endif
-        </p>
-        <label class="netley-var-filtro">
-            Hasta el
-            <input type="date" wire:model.live="hasta" class="netley-pag-input" style="width:auto">
-            @if ($hasta)
-                <button type="button" wire:click="$set('hasta', null)" class="netley-var-limpiar">Quitar</button>
-            @endif
-        </label>
-    </div>
+        </div>
+    @endif
 
     @forelse ($grupos as $titulo => $lista)
         <div class="netley-seg-bloques">
             <h4 class="netley-seg-instancia">{{ $titulo }}</h4>
             <div class="netley-lseg-tabla">
-                <table>
+                <table class="netley-var-tabla">
                     <thead>
                         <tr>
-                            <th>Fecha</th><th>Hora</th><th>Actuado</th><th>Detalle</th><th>Responsable</th>
-                            <th>ID cliente</th><th>Nombre</th><th>NUREJ</th><th></th>
+                            @if ($conCasillas)
+                                @php $idsGrupo = $lista->pluck('id')->map(fn ($id) => (string) $id)->all(); @endphp
+                                <th class="netley-lseg-check">
+                                    <input type="checkbox" title="Marcar / desmarcar todo el grupo"
+                                        @checked(array_diff($idsGrupo, $seleccionados) === [])
+                                        x-data x-bind:checked="@js($idsGrupo).every(id => $wire.seleccionados.map(String).includes(id))"
+                                        wire:click="alternarGrupo(@js($idsGrupo))">
+                                </th>
+                            @endif
+                            <th>Fecha</th><th>Hora</th><th>ID cliente</th><th class="netley-var-nombre">Nombre</th><th class="netley-var-actuado">Actuado</th>
+                            <th class="netley-var-detalle">Detalle</th><th>NUREJ</th><th class="netley-var-nombre">Responsable</th><th class="netley-c">Pendiente</th><th></th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach ($lista as $a)
-                            <tr wire:key="var-{{ $a->id }}" @class(['netley-seg-fila-vencida' => $a->vencido])>
+                            <tr wire:key="var-{{ $a->id }}" @class(['netley-seg-fila-vencida' => $a->vencido, 'netley-var-marcada' => in_array((string) $a->id, $seleccionados, true)])>
+                                @if ($conCasillas)
+                                    <td class="netley-lseg-check">
+                                        <input type="checkbox" wire:model.live="seleccionados" value="{{ $a->id }}">
+                                    </td>
+                                @endif
                                 <td style="white-space:nowrap">{{ $a->fecha?->format('d-m-Y') ?? '—' }}</td>
                                 <td>{{ $a->hora_corta ?? '—' }}</td>
-                                <td>{{ $a->tipo }}</td>
-                                <td>{{ $a->detalle ?? '—' }}</td>
-                                <td>{{ $a->personal?->nombre_completo ?? '—' }}</td>
                                 <td>{{ $a->caso?->cliente?->numero ?? $a->caso?->cliente_id }}</td>
-                                <td>{{ $a->caso?->cliente?->nombre_completo ?? '—' }}</td>
+                                <td class="netley-var-nombre">{{ $a->caso?->cliente?->nombre_completo ?? '—' }}</td>
+                                <td class="netley-var-actuado">{{ $a->tipo }}</td>
+                                <td class="netley-var-detalle">{{ $a->detalle ?? '—' }}</td>
                                 <td>{{ $this::nurej($a->caso) }}</td>
+                                <td class="netley-var-nombre">{{ $a->personal?->nombre_completo ?? '—' }}</td>
+                                {{-- Pendiente: en rojo si es Sí. --}}
+                                <td class="netley-c">
+                                    @if ($a->pendiente || $a->informe_pendiente)
+                                        <span class="netley-var-pendiente">Sí</span>
+                                    @else
+                                        <span class="netley-var-no">No</span>
+                                    @endif
+                                </td>
                                 <td>
                                     <div class="netley-var-botones">
                                         @if ($this->conRegistro())
                                             <x-filament::button size="xs" color="success" icon="heroicon-m-pencil-square"
                                                 wire:click="mountAction('registrarInforme', { actuado: {{ $a->id }} })">Registrar informe</x-filament::button>
+                                        @else
+                                            {{-- "Ver" solo en Ver actuados a realizar (se quitó de Registrar actuados realizados). --}}
+                                            <x-filament::button size="xs" color="gray" tag="a" :href="$this->urlCaso($a)" icon="heroicon-m-eye">Ver</x-filament::button>
                                         @endif
-                                        <x-filament::button size="xs" color="gray" tag="a" :href="$this->urlCaso($a)" icon="heroicon-m-eye">Ver</x-filament::button>
                                     </div>
                                 </td>
                             </tr>

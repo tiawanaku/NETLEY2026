@@ -22,6 +22,8 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class ListCasos extends ListRecords
 {
+    use \App\Filament\Admin\Concerns\BusquedaPorCampo;
+
     // Ruta de navegación por secciones, sin el título repetido (ver Support\Migas).
     use \App\Filament\Admin\Concerns\MigasDeNavegacion;
 

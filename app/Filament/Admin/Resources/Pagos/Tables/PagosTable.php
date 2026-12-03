@@ -21,6 +21,9 @@ class PagosTable
     public static function configure(Table $table): Table
     {
         return $table
+            // Búsqueda con el selector "buscar en" (campos de la página: camposBusqueda()).
+            ->searchable()
+            ->searchUsing(fn (\Illuminate\Database\Eloquent\Builder $query, string $search, $livewire) => method_exists($livewire, 'aplicarBusqueda') ? $livewire->aplicarBusqueda($query, $search) : $query)
             ->columns([
                 TextColumn::make('nro_recibo')->label('Recibo #')->searchable(),
                 TextColumn::make('cliente.nombre_completo')->label('Cliente')->searchable(),

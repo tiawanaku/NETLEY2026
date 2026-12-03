@@ -13,6 +13,21 @@ use Filament\View\PanelsRenderHook;
 
 class ListPersonals extends ListRecords
 {
+    use \App\Filament\Admin\Concerns\BusquedaPorCampo;
+
+    /** Campos del selector "buscar en" de la barra de búsqueda (ver Support\BusquedaGenerica). */
+    public function camposBusqueda(): array
+    {
+        return [
+            'nombre' => ['Nombre', ['nombres', 'ap_paterno', 'ap_materno']],
+            'ci' => ['CI', ['ci']],
+            'telefono' => ['Teléfono', ['#telefono', '#whatsapp']],
+            'cargo' => ['Cargo', ['cargo']],
+            'profesion' => ['Profesión', ['profesion']],
+            'correo' => ['Correo', ['correo']],
+        ];
+    }
+
     // Ruta de navegación por secciones, sin el título repetido (ver Support\Migas).
     use \App\Filament\Admin\Concerns\MigasDeNavegacion;
     protected function migas(): array

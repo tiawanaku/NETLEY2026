@@ -48,6 +48,7 @@ class RegistrarGastos extends Page implements HasTable
 {
     use InteractsWithTable;
     use MigasDeNavegacion;
+    use \App\Filament\Admin\Concerns\BusquedaPorCampo;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedReceiptPercent;
 
@@ -75,7 +76,10 @@ class RegistrarGastos extends Page implements HasTable
 
     protected function migas(): array
     {
-        return [['Gastos judiciales'], ['Registrar gastos']];
+        // Con un cliente elegido, "Registrar gastos" enlaza a la lista (la X vuelve ahí).
+        return $this->cliente
+            ? [['Gastos judiciales'], ['Registrar gastos', static::getUrl()], ['Cliente ID '.$this->cliente->numero]]
+            : [['Gastos judiciales'], ['Registrar gastos']];
     }
 
     /** Casos a los que se pueden asignar gastos: activos y que no sean de costas y costos. */
@@ -142,22 +146,17 @@ class RegistrarGastos extends Page implements HasTable
         return $schema
             ->statePath('data')
             ->components([
-                Grid::make(['default' => 1, 'md' => 2, 'xl' => 4])->schema([
-                    // El cliente elegido en la lista: fijo, no se puede cambiar
-                    // aquí (para otro cliente, "Volver a la lista"). Al guardar
-                    // se usa el de la lista ($this->clienteId), no lo que llegue.
-                    Select::make('cliente_id')
-                        ->label('ID cliente')
-                        ->options(fn () => ($c = $this->cliente) ? [$c->id => self::etiquetaCliente($c)] : [])
-                        ->disabled()
-                        ->dehydrated()
-                        ->required()
-                        ->columnSpan(['default' => 1, 'xl' => 2]),
+                Grid::make(['default' => 1, 'md' => 2, 'xl' => 5])->schema([
+                    // El cliente elegido en la lista: fijo (su nombre va arriba,
+                    // fuera del formulario). Al guardar se usa el de la lista
+                    // ($this->clienteId), no lo que llegue.
+                    \Filament\Forms\Components\Hidden::make('cliente_id'),
+                    // Orden: Fecha, Proceso, Responsable.
+                    DatePicker::make('fecha')->label('Fecha')->required()->columnSpan(['default' => 1, 'md' => 2, 'xl' => 1]),
                     Select::make('caso_id')
                         ->label('Proceso')
                         ->options(fn (callable $get) => self::opcionesCasos(filled($get('cliente_id')) ? (int) $get('cliente_id') : null))
                         ->disabled(fn (callable $get) => blank($get('cliente_id')))
-                        ->placeholder('Primero elige el cliente')
                         ->required()
                         ->native(false)
                         ->columnSpan(['default' => 1, 'xl' => 2]),
@@ -167,7 +166,6 @@ class RegistrarGastos extends Page implements HasTable
                         ->searchable()
                         ->required()
                         ->columnSpan(['default' => 1, 'xl' => 2]),
-                    DatePicker::make('fecha')->label('Fecha')->required(),
                 ]),
                 Repeater::make('gastos')
                     ->hiddenLabel()
@@ -264,7 +262,9 @@ class RegistrarGastos extends Page implements HasTable
             // Sin cliente elegido: la lista de clientes ejecutivos (con
             // buscador) y en cada uno "Registrar gasto" (?cliente=ID).
             EmbeddedTable::make()->visible(fn () => $this->cliente === null),
-            // Con cliente: el formulario ya cargado con sus datos.
+            // Con cliente: primero su nombre, luego el registro (Proceso,
+            // Responsable, Fecha y las filas) y abajo sus movimientos.
+            View::make('filament.admin.gastos.cliente-cabecera')->visible(fn () => $this->cliente !== null),
             \Filament\Schemas\Components\Form::make([\Filament\Schemas\Components\EmbeddedSchema::make('form')])
                 ->id('form')
                 ->livewireSubmitHandler('guardar')
@@ -287,26 +287,37 @@ class RegistrarGastos extends Page implements HasTable
             ->selectRaw("coalesce(sum(case when tipo = 'gasto' then -monto else monto end), 0)")
             ->whereColumn('gastos_judiciales.cliente_id', 'clientes.id');
 
+        // Cantidad de procesos a los que se les puede registrar gastos (activos, no de costas).
+        $procesos = self::casosElegibles()->selectRaw('count(*)')->whereColumn('casos.cliente_id', 'clientes.id');
+
         return $table
             ->query($this->consultaClientes()
-                ->addSelect(['clientes.*', 'saldo_gastos' => $saldo])
+                ->addSelect(['clientes.*', 'saldo_gastos' => $saldo, 'cantidad_procesos' => $procesos])
                 ->with(['casos' => fn ($q) => $q->where('estado', EstadoCaso::Activo)->whereNull('caso_origen_id')->with('delito')]))
             // Buscar un número: el cliente con ese ID cliente exacto va primero.
-            ->modifyQueryUsing(fn (Builder $query) => ctype_digit(trim((string) $this->tableSearch))
-                ? $query->orderByRaw('clientes.nro_cliente = ? desc', [(int) trim((string) $this->tableSearch)])
-                : $query)
+            // Búsqueda con el selector "buscar por" (Todos, ID cliente, Nombre,
+            // CI, Teléfono, NUREJ, CUD; el ID exacto va primero): ver
+            // App\Support\BusquedaClientes.
+            ->searchable()
+            ->searchUsing(fn (Builder $query, string $search) => \App\Support\BusquedaClientes::clientes($query, $search, $this->campoBusqueda))
             ->defaultSort('id', 'desc')
             ->recordUrl(fn (Cliente $record) => static::getUrl(['cliente' => $record->id]))
             ->columns([
-                TextColumn::make('nro_cliente')->label('ID cliente')->sortable()->searchable(),
+                TextColumn::make('nro_cliente')->label('ID cliente')->sortable(),
                 // Sin columnas CI ni Teléfono (a pedido); el buscador igual
                 // los encuentra por CI o teléfono.
                 TextColumn::make('nombre_completo')
                     ->label('Nombre')
-                    ->searchable(['nombres', 'ap_paterno', 'ap_materno', 'ci', 'telefono', 'whatsapp'])
                     ->sortable(['nombres']),
                 // Sin "Proceso(s) activo(s)" (a pedido): los casos se ven al
-                // entrar al cliente.
+                // entrar al cliente. Solo su cantidad, en Registrar gastos.
+                TextColumn::make('cantidad_procesos')
+                    ->label('Procesos')
+                    ->alignCenter()
+                    ->badge()
+                    ->color('primary')
+                    ->sortable()
+                    ->visible(fn () => ! $this->soloLectura()),
                 TextColumn::make('saldo_gastos')
                     ->label('Saldo gastos')
                     ->formatStateUsing(fn ($state) => self::bs((float) $state))
@@ -373,6 +384,7 @@ class RegistrarGastos extends Page implements HasTable
             ])
             ->schema(fn () => [
                 Grid::make(['default' => 1, 'md' => 3])->schema([
+                    DatePicker::make('fecha')->label('Fecha')->required(),
                     Select::make('caso_id')
                         ->label('Proceso')
                         ->options(self::opcionesCasos($this->clienteId))
@@ -383,7 +395,6 @@ class RegistrarGastos extends Page implements HasTable
                         ->options(fn () => Personal::query()->orderBy('nombres')->get()->mapWithKeys(fn (Personal $p) => [$p->id => $p->nombre_completo]))
                         ->searchable()
                         ->required(),
-                    DatePicker::make('fecha')->label('Fecha')->required(),
                 ]),
                 Repeater::make('gastos')
                     ->hiddenLabel()
@@ -444,18 +455,110 @@ class RegistrarGastos extends Page implements HasTable
     }
 
     /** Eliminar un movimiento (con permiso "Eliminar registros"). */
-    public function eliminarMovimientoAction(): Action
+    /** Movimiento del cliente elegido (null si no es suyo). */
+    protected function movimiento(array $arguments): ?GastoJudicial
     {
-        return Action::make('eliminarMovimiento')
-            ->requiresConfirmation()
-            ->modalHeading('¿Eliminar este movimiento?')
-            ->modalSubmitActionLabel('Eliminar')
+        return GastoJudicial::query()->where('cliente_id', $this->clienteId)->find($arguments['id'] ?? 0);
+    }
+
+    /**
+     * "Editar" de cada movimiento (reemplaza al antiguo "Eliminar", a pedido):
+     * los mismos datos del registro, con el proceso limitado a los del cliente.
+     */
+    public function editarMovimientoAction(): Action
+    {
+        return Action::make('editarMovimiento')
+            ->modalHeading('Editar ingreso o gasto')
+            ->modalIcon('heroicon-o-pencil-square')
+            ->modalWidth(Width::FourExtraLarge)
+            ->modalSubmitActionLabel('Guardar')
             ->modalCancelActionLabel('Cancelar')
-            ->color('danger')
-            ->visible(fn () => auth()->user()?->puede('eliminar'))
-            ->action(function (array $arguments): void {
-                GastoJudicial::query()->where('cliente_id', $this->clienteId)->whereKey($arguments['id'] ?? 0)->delete();
-                Notification::make()->title('Movimiento eliminado')->success()->send();
+            ->visible(fn () => ! $this->soloLectura() && auth()->user()?->puede('editar'))
+            ->fillForm(fn (array $arguments) => ($m = $this->movimiento($arguments)) ? [
+                'caso_id' => $m->caso_id,
+                'personal_id' => $m->personal_id,
+                'fecha' => $m->fecha?->toDateString(),
+                'tipo' => $m->tipo,
+                'monto' => (float) $m->monto,
+                'detalle' => $m->detalle,
+                'con_recibo' => (bool) $m->con_recibo,
+            ] : [])
+            ->schema(fn (array $arguments) => [
+                // Arriba: de quién es el movimiento.
+                \Filament\Forms\Components\Placeholder::make('cliente_edicion')
+                    ->hiddenLabel()
+                    ->content(fn () => new \Illuminate\Support\HtmlString(
+                        '<div class="netley-reg-cliente"><span>Cliente</span><strong>ID '.e($this->cliente?->numero).' · '.e($this->cliente?->nombre_completo).'</strong></div>'
+                    )),
+                \Filament\Schemas\Components\Section::make('Datos del registro')
+                    ->compact()
+                    ->columns(['default' => 1, 'md' => 3])
+                    ->schema([
+                        DatePicker::make('fecha')->label('Fecha')->required(),
+                        Select::make('caso_id')
+                            ->label('Proceso')
+                            // Los procesos del cliente; si el movimiento es de uno que ya no está activo, también ese.
+                            ->options(self::opcionesCasos($this->clienteId)
+                                + (($m = $this->movimiento($arguments)) && $m->caso_id ? [$m->caso_id => 'N° '.$m->caso_id] : []))
+                            ->required()
+                            ->native(false),
+                        Select::make('personal_id')
+                            ->label('Responsable')
+                            ->options(fn () => Personal::query()->orderBy('nombres')->get()->mapWithKeys(fn (Personal $p) => [$p->id => $p->nombre_completo]))
+                            ->searchable()
+                            ->required(),
+                    ]),
+                \Filament\Schemas\Components\Section::make('Movimiento')
+                    ->compact()
+                    ->columns(['default' => 1, 'md' => 3])
+                    ->schema([
+                        ToggleButtons::make('tipo')
+                            ->label('Tipo')
+                            ->options(['caja_chica' => 'Ingreso', 'gasto' => 'Gasto'])
+                            ->colors(['caja_chica' => 'success', 'gasto' => 'danger'])
+                            ->icons(['caja_chica' => 'heroicon-m-plus', 'gasto' => 'heroicon-m-minus'])
+                            ->grouped()
+                            ->required(),
+                        TextInput::make('monto')
+                            ->label('Monto')
+                            ->prefix('Bs.')
+                            ->numeric()
+                            ->minValue(0.01)
+                            ->required(),
+                        Toggle::make('con_recibo')
+                            ->label('Con recibo / factura')
+                            ->inline(false)
+                            ->onColor('success'),
+                        \Filament\Forms\Components\Textarea::make('detalle')
+                            ->label('Detalle')
+                            ->required()
+                            ->maxLength(500)
+                            ->rows(3)
+                            ->autosize()
+                            ->columnSpanFull(),
+                    ]),
+            ])
+            ->action(function (array $data, array $arguments): void {
+                $m = $this->movimiento($arguments);
+                $casoValido = $m && ((int) $data['caso_id'] === (int) $m->caso_id
+                    || self::casosElegibles()->whereKey($data['caso_id'])->where('cliente_id', $this->clienteId)->exists());
+
+                if (! $casoValido) {
+                    Notification::make()->title('No se pudo editar')->body('Elige uno de los procesos del cliente.')->danger()->send();
+
+                    return;
+                }
+
+                $m->update([
+                    'caso_id' => (int) $data['caso_id'],
+                    'personal_id' => $data['personal_id'],
+                    'fecha' => $data['fecha'],
+                    'tipo' => $data['tipo'] === 'gasto' ? 'gasto' : 'caja_chica',
+                    'monto' => (float) $data['monto'],
+                    'detalle' => trim((string) $data['detalle']),
+                    'con_recibo' => (bool) ($data['con_recibo'] ?? false),
+                ]);
+                Notification::make()->title('Movimiento actualizado')->success()->send();
             });
     }
 }

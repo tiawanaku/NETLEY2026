@@ -104,51 +104,16 @@ class SeguimientosRelationManager extends RelationManager
                         SeguimientoProceso::actualizarEtapa($this->caso(), $data['etapa_proceso']);
                         Notification::make()->title('Etapa del proceso actualizada')->success()->send();
                     }),
-                Action::make('registrarSeguimiento')
-                    ->label('Registrar actuados')
-                    ->icon('heroicon-o-plus')
-                    ->modalHeading('Registrar actuados')
-                    ->modalWidth(Width::SevenExtraLarge)
-                    ->schema(fn () => [
-                        // Al principio: ID y nombre del cliente (y N° de caso).
-                        \Filament\Forms\Components\Placeholder::make('cliente_registro')
-                            ->hiddenLabel()
-                            ->content(fn () => new HtmlString(
-                                '<div class="netley-reg-cliente"><span>Cliente</span><strong>ID '.e($this->caso()->cliente?->numero ?? $this->caso()->cliente_id).' · '
-                                .e($this->caso()->cliente?->nombre_completo ?? 'Sin cliente').'</strong><span>Caso N° '.e($this->caso()->id).'</span></div>'
-                            )),
-                        ...SeguimientoProceso::formularioSeguimiento($this->caso()),
-                        \Filament\Schemas\Components\View::make('filament.admin.casos.confirmar-guardar')
-                            ->viewData([
-                                'mensaje' => '¿Guardar los actuados registrados?',
-                                'mensajeCancelar' => '¿Cancelar el registro de actuados? Lo que llenaste no se guardará.',
-                            ]),
-                    ])
-                    // Cerrar (X, Cancelar, clic fuera o Escape) pregunta antes
-                    // (ver casos/confirmar-guardar.blade.php): el modal no se
-                    // cierra solo.
-                    ->closeModalByClickingAway(false)
-                    ->closeModalByEscaping(false)
-                    ->modalCancelAction(fn (Action $action) => $action->extraAttributes(['data-confirmar-cancelar' => 'true']))
-                    // Guardar pide confirmación (Sí a la izquierda, No a la
-                    // derecha); "Sí" envía el formulario. Con Enter: los
-                    // campos avanzan solos hasta Guardar, y Enter otra vez
-                    // abre la confirmación con "Sí" enfocado.
-                    ->modalSubmitAction(false)
-                    ->extraModalFooterActions([
-                        Action::make('guardarConConfirmacion')
-                            ->label('Guardar')
-                            ->color('primary')
-                            ->extraAttributes(['data-enter-submit' => 'true'])
-                            ->alpineClickHandler("\$dispatch('netley-confirmar-guardar')"),
-                    ])
-                    ->modalCancelActionLabel('Cancelar')
-                    ->action(function (array $data, array $arguments): void {
-                        SeguimientoProceso::guardarSeguimiento($this->caso(), $data);
-                        Notification::make()->title('Actuados registrados')->success()->send();
+                // Mismo formulario que en Seguimiento › Registrar actuados (ver
+                // SeguimientoProceso::accionRegistrarActuados()).
+                SeguimientoProceso::accionRegistrarActuados(
+                    Action::make('registrarSeguimiento')->label('Registrar actuados')->icon('heroicon-o-plus'),
+                    fn () => $this->caso(),
+                    function (array $arguments): void {
                         $this->dispatch('netley-actuados-actualizados');
                         $this->volver($arguments);
-                    }),
+                    },
+                ),
                 Action::make('registrarInforme')
                     ->label('Registrar actuados realizados')
                     ->icon('heroicon-o-check-badge')

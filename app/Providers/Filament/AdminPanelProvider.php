@@ -72,6 +72,26 @@ class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::BODY_END,
                 fn (): HtmlString => new HtmlString('<script>'.File::get(resource_path('js/filament/enter-navigation.js')).'</script>'),
             )
+            // Selector "buscar por" al borde derecho de la barra de búsqueda de
+            // las tablas de Clientes ejecutivos, Pagos y Gastos judiciales
+            // (ver Concerns\BusquedaPorCampo y Support\BusquedaClientes).
+            // Solo en las páginas que usan BusquedaPorCampo (tienen campoBusqueda).
+            ->renderHook(
+                \Filament\Tables\View\TablesRenderHook::TOOLBAR_SEARCH_AFTER,
+                function () {
+                    $componente = \Livewire\Livewire::current();
+
+                    return $componente && property_exists($componente, 'campoBusqueda')
+                        ? view('filament.admin.busqueda.selector-campo', ['componente' => $componente])
+                        : '';
+                },
+            )
+            // "X" arriba a la derecha de cada pantalla: vuelve a la vista
+            // anterior (ver Support\BotonCerrar).
+            ->renderHook(
+                PanelsRenderHook::PAGE_HEADER_ACTIONS_AFTER,
+                fn (): HtmlString => new HtmlString(\App\Filament\Admin\Support\BotonCerrar::render()),
+            )
             // Fecha y hora del equipo en los campos marcados data-ahora.
             ->renderHook(
                 PanelsRenderHook::BODY_END,

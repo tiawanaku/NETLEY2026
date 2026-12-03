@@ -3,6 +3,7 @@
 namespace App\Filament\Admin\Pages;
 
 use App\Filament\Admin\Concerns\ListaSeguimientoCasos;
+use App\Filament\Admin\Support\SeguimientoProceso;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
@@ -56,5 +57,22 @@ class SeguimientoDiario extends Page
     protected function getHeaderActions(): array
     {
         return [];
+    }
+
+    /**
+     * "Registrar" de cada cliente: la ventana Registrar actuados se abre aquí
+     * mismo, sobre la lista (antes llevaba a la ficha del caso). Solo casos
+     * de esta lista (mismo alcance: un abogado, los suyos).
+     */
+    public function registrarActuadosAction(): Action
+    {
+        return SeguimientoProceso::accionRegistrarActuados(
+            Action::make('registrarActuados'),
+            fn (array $arguments) => $this->casos->firstWhere('id', (int) ($arguments['caso'] ?? 0)),
+            function (): void {
+                // La lista se calculó antes de guardar: se recalcula ("Registrado hoy", pendientes).
+                unset($this->casos);
+            },
+        );
     }
 }

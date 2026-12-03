@@ -22,15 +22,19 @@
 
     <div class="netley-pago-buscar">
         <label for="netley-lseg-busqueda" class="netley-pago-buscar-etiqueta">Buscar cliente</label>
-        <x-filament::input.wrapper prefix-icon="heroicon-m-magnifying-glass">
-            <x-filament::input
-                id="netley-lseg-busqueda"
-                type="search"
-                autocomplete="off"
-                placeholder="ID cliente, nombre, apellido o CI"
-                wire:model.live.debounce.300ms="busqueda"
-            />
-        </x-filament::input.wrapper>
+        {{-- Barra y, al borde derecho, "buscar por" (Todos, ID cliente, …). --}}
+        <div class="netley-buscar-fila">
+            <x-filament::input.wrapper prefix-icon="heroicon-m-magnifying-glass">
+                <x-filament::input
+                    id="netley-lseg-busqueda"
+                    type="search"
+                    autocomplete="off"
+                    placeholder="Buscar…"
+                    wire:model.live.debounce.300ms="busqueda"
+                />
+            </x-filament::input.wrapper>
+            @include('filament.admin.busqueda.selector-campo')
+        </div>
     </div>
 
     <div class="netley-lseg-tabla">
@@ -67,8 +71,9 @@
                             <td>{{ $this::tipoProceso($caso) }}</td>
                             <td>
                                 <div class="netley-lseg-ver">
-                                    {{-- Registrar: abre el formulario; Ver: solo consulta el seguimiento del caso. --}}
-                                    <x-filament::button size="sm" :color="$informe ? 'success' : 'primary'" tag="a" :href="$this->urlRegistrar($caso)" icon="heroicon-m-pencil-square">
+                                    {{-- Registrar: abre la ventana aquí mismo (SeguimientoDiario::registrarActuadosAction); Ver: el seguimiento del caso. --}}
+                                    <x-filament::button size="sm" :color="$informe ? 'success' : 'primary'" icon="heroicon-m-pencil-square"
+                                        wire:click="mountAction('registrarActuados', { caso: {{ $caso->id }} })">
                                         Registrar
                                     </x-filament::button>
                                     <x-filament::button size="sm" color="gray" tag="a" :href="$this->urlVer($caso)" icon="heroicon-m-eye">

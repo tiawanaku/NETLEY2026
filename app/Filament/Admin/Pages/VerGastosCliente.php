@@ -61,7 +61,19 @@ class VerGastosCliente extends RegistrarGastos
 
     protected function migas(): array
     {
-        return [['Gastos judiciales'], ['Ver gastos']];
+        // Cliente › caso: cada nivel enlaza al anterior (la X vuelve un paso).
+        return match (true) {
+            $this->caso !== null => [['Gastos judiciales'], ['Ver gastos', static::getUrl(['vista' => 'cliente'])],
+                ['Cliente ID '.$this->cliente->numero, static::getUrl(['vista' => 'cliente', 'cliente' => $this->clienteId])], ['Proceso N° '.$this->caso->id]],
+            $this->cliente !== null => [['Gastos judiciales'], ['Ver gastos', static::getUrl(['vista' => 'cliente'])], ['Cliente ID '.$this->cliente->numero]],
+            default => [['Gastos judiciales'], ['Ver gastos']],
+        };
+    }
+
+    /** El selector "buscar por" solo en "Por cliente" (General no tiene barra). */
+    public function mostrarSelectorBusqueda(): bool
+    {
+        return $this->vista === 'cliente' && $this->cliente === null;
     }
 
     public function soloLectura(): bool
@@ -223,8 +235,9 @@ class VerGastosCliente extends RegistrarGastos
         ];
     }
 
-    public function eliminarMovimientoAction(): Action
+    // Solo lectura: sin "Editar" (soloLectura() ya lo oculta; esto lo asegura).
+    public function editarMovimientoAction(): Action
     {
-        return parent::eliminarMovimientoAction()->visible(false);
+        return parent::editarMovimientoAction()->visible(false);
     }
 }

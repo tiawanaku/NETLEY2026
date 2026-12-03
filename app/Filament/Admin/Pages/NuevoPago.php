@@ -49,7 +49,10 @@ class NuevoPago extends Page
 
     protected function migas(): array
     {
-        return [['Pagos'], ['Registrar pagos']];
+        // Con un cliente elegido, "Registrar pagos" enlaza a la lista (la X vuelve ahí).
+        return $this->clienteId
+            ? [['Pagos'], ['Registrar pagos', static::getUrl()], ['Cliente ID '.($this->cliente?->numero ?? $this->clienteId)]]
+            : [['Pagos'], ['Registrar pagos']];
     }
 
     /**

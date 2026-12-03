@@ -32,6 +32,10 @@ class ClientesTable
         $caso = fn (Cliente $record): ?\App\Models\Caso => $record->{$relacion};
 
         return $table
+            // Búsqueda con el selector "buscar por" (Todos, ID cliente, Nombre, CI,
+            // Teléfono, NUREJ, CUD): ver App\Support\BusquedaClientes.
+            ->searchable()
+            ->searchUsing(fn (\Illuminate\Database\Eloquent\Builder $query, string $search, $livewire) => \App\Support\BusquedaClientes::clientes($query, $search, $livewire->campoBusqueda ?? 'todos'))
             // Abogado(s) y fechas del proceso salen del caso más reciente;
             // los indicadores ($/balanza, ver IndicadoresCliente) miran
             // TODOS los casos abiertos, con sus cuotas ya precargadas para

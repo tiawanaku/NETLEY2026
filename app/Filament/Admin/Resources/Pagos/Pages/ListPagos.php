@@ -19,6 +19,19 @@ use Illuminate\Support\Collection;
  */
 class ListPagos extends ListRecords
 {
+    use \App\Filament\Admin\Concerns\BusquedaPorCampo;
+
+    /** Campos del selector "buscar en" de la barra de búsqueda (ver Support\BusquedaGenerica). */
+    public function camposBusqueda(): array
+    {
+        return [
+            'recibo' => ['N° recibo', ['=nro_recibo']],
+            'id_cliente' => ['ID cliente', ['=cliente.nro_cliente']],
+            'cliente' => ['Cliente', ['cliente.nombres', 'cliente.ap_paterno', 'cliente.ap_materno']],
+            'caso' => ['N° proceso', ['=caso_id']],
+        ];
+    }
+
     use \App\Filament\Admin\Concerns\MigasSimples;
 
     protected static string $resource = PagoResource::class;

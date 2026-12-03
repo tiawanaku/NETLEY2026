@@ -23,6 +23,10 @@ class CasosTable
     public static function configure(Table $table): Table
     {
         return $table
+            // Búsqueda con el selector "buscar en" (Todos, ID cliente, Nombre, CI,
+            // Teléfono, NUREJ, CUD): ver App\Support\BusquedaClientes.
+            ->searchable()
+            ->searchUsing(fn (\Illuminate\Database\Eloquent\Builder $query, string $search, $livewire) => \App\Support\BusquedaClientes::casos($query, $search, $livewire->campoBusqueda ?? 'todos'))
             ->columns([
                 TextColumn::make('cliente.nombre_completo')
                     ->label('Cliente')

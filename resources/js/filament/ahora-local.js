@@ -4,7 +4,10 @@
 // cambiar; cada campo se llena una sola vez, así que si se borra a propósito
 // no vuelve a llenarse.
 (function () {
-    var llenados = new Set();
+    // Se recuerda cada campo (el elemento mismo, no su id: los de la tabla del
+    // informe no tienen id ni name). Al volver a abrir la ventana los campos
+    // son nuevos y se llenan otra vez con la hora del momento.
+    var llenados = new WeakSet();
 
     function dosDigitos(n) {
         return String(n).padStart(2, '0');
@@ -22,13 +25,11 @@
 
     function llenar() {
         document.querySelectorAll('input[data-ahora]').forEach(function (campo) {
-            var clave = campo.id || campo.name;
-
-            if (!clave || llenados.has(clave)) {
+            if (llenados.has(campo)) {
                 return;
             }
 
-            llenados.add(clave);
+            llenados.add(campo);
 
             if (campo.value) {
                 return;

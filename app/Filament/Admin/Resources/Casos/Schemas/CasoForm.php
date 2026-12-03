@@ -103,8 +103,8 @@ class CasoForm
                             ->disabled(),
                         // En lugar de correo y dirección (a pedido): el
                         // apersonamiento del cliente en el caso.
-                        // Solo lectura, también con "Editar" (a pedido).
-                        self::apersonamiento($isEditing)->visibleOn('edit')->disabled()->dehydrated(false),
+                        // Editable con "Editar", como el resto de la ficha (a pedido).
+                        self::apersonamiento($isEditing)->visibleOn('edit'),
                         // Colitigante cargado en el paso 2 (codemandado,
                         // codemandante…): solo lectura, solo si existe.
                         // Al final: colitigantes (codenunciados, codemandados…),

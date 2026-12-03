@@ -141,6 +141,70 @@ class SeguimientoProceso
             ->required();
     }
 
+    /**
+     * Ventana "Registrar actuados" completa: cliente al principio, el
+     * formulario, Guardar con confirmación (Sí / No) y, al cerrar (X,
+     * Cancelar, clic fuera o Escape), pregunta antes. La usan la ficha del
+     * caso (SeguimientosRelationManager) y Seguimiento › Registrar actuados
+     * (SeguimientoDiario), que la abre sobre la misma lista.
+     *
+     * @param  \Closure(array): ?Caso  $caso  el caso, a partir de los argumentos de la acción
+     * @param  \Closure(array): void  $despues  después de guardar
+     */
+    public static function accionRegistrarActuados(\Filament\Actions\Action $accion, \Closure $caso, \Closure $despues): \Filament\Actions\Action
+    {
+        return $accion
+            ->modalHeading('Registrar actuados')
+            ->modalWidth(\Filament\Support\Enums\Width::SevenExtraLarge)
+            ->schema(function (array $arguments) use ($caso) {
+                $c = $caso($arguments);
+
+                if (! $c) {
+                    return [];
+                }
+
+                return [
+                    // Al principio: ID y nombre del cliente (y N° de caso).
+                    self::cabeceraCliente($c),
+
+                    ...self::formularioSeguimiento($c),
+                    \Filament\Schemas\Components\View::make('filament.admin.casos.confirmar-guardar')
+                        ->viewData([
+                            'mensaje' => '¿Guardar los actuados registrados?',
+                            'mensajeCancelar' => '¿Cancelar el registro de actuados? Lo que llenaste no se guardará.',
+                        ]),
+                ];
+            })
+            // Cerrar pregunta antes (ver casos/confirmar-guardar.blade.php).
+            ->closeModalByClickingAway(false)
+            ->closeModalByEscaping(false)
+            ->modalCancelAction(fn (\Filament\Actions\Action $a) => $a->extraAttributes(['data-confirmar-cancelar' => 'true']))
+            ->modalCancelActionLabel('Cancelar')
+            // Guardar pide confirmación; "Sí" envía el formulario. Con Enter
+            // los campos avanzan hasta Guardar y otro Enter confirma.
+            ->modalSubmitAction(false)
+            ->extraModalFooterActions([
+                \Filament\Actions\Action::make('guardarConConfirmacion')
+                    ->label('Guardar')
+                    ->color('primary')
+                    ->extraAttributes(['data-enter-submit' => 'true'])
+                    ->alpineClickHandler("\$dispatch('netley-confirmar-guardar')"),
+            ])
+            ->action(function (array $data, array $arguments) use ($caso, $despues): void {
+                $c = $caso($arguments);
+
+                if (! $c) {
+                    \Filament\Notifications\Notification::make()->title('No se encontró el caso')->danger()->send();
+
+                    return;
+                }
+
+                self::guardarSeguimiento($c, $data);
+                \Filament\Notifications\Notification::make()->title('Actuados registrados')->success()->send();
+                $despues($arguments);
+            });
+    }
+
     /** Formulario "Registrar actuados" (actuados a realizar). */
     public static function formularioSeguimiento(Caso $caso): array
     {
@@ -183,8 +247,48 @@ class SeguimientoProceso
      * $soloUno: el informe de un único actuado (desde "Ver actuados a
      * realizar"): sin agregar ni quitar tarjetas.
      */
+    /** Franja con el ID cliente (oficial), nombre y N° de caso, al principio de una ventana. */
+    public static function cabeceraCliente(Caso $c): Placeholder
+    {
+        return Placeholder::make('cliente_registro')
+            ->hiddenLabel()
+            ->content(new HtmlString(
+                '<div class="netley-reg-cliente"><span>Cliente</span><strong>ID '.e($c->cliente?->numero ?? $c->cliente_id).' · '
+                .e($c->cliente?->nombre_completo ?? 'Sin cliente').'</strong><span>Caso N° '.e($c->id).'</span></div>'
+            ));
+    }
+
     public static function formularioInforme(Caso $caso, bool $soloUno = false): array
     {
+        // Un solo actuado ("Registrar informe del actuado"): tabla con la fila
+        // del solicitado (solo lectura) y debajo la del informe, que es lo
+        // único editable (vista casos/informe-tabla).
+        if ($soloUno) {
+            return [
+                self::cabeceraCliente($caso),
+                self::camposCabecera($caso, conInstancia: false),
+                \Filament\Forms\Components\ViewField::make('actuados')
+                    ->hiddenLabel()
+                    ->view('filament.admin.casos.informe-tabla')
+                    ->viewData([
+                        'caso' => $caso,
+                        'opcionesActuado' => array_combine(self::ACTUADOS, self::ACTUADOS),
+                        'opcionesPersonal' => self::opcionesPersonal($caso),
+                    ])
+                    // Obligatorios del informe: Fecha, Actuado, Detalle y Responsable.
+                    ->rule(fn () => function (string $attribute, mixed $value, \Closure $fail): void {
+                        foreach ((array) $value as $fila) {
+                            if (blank($fila['fecha'] ?? null) || blank($fila['tipo'] ?? null) || blank(trim((string) ($fila['detalle'] ?? ''))) || blank($fila['personal_id'] ?? null)) {
+                                $fail('Completa Fecha, Responsable, Actuado y Detalle del informe.');
+
+                                return;
+                            }
+                        }
+                    })
+                    ->columnSpanFull(),
+            ];
+        }
+
         return [
             self::camposCabecera($caso, conInstancia: false),
             Placeholder::make('actuados_titulo')

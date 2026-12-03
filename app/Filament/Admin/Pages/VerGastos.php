@@ -37,6 +37,19 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class VerGastos extends Page implements HasTable
 {
+    use \App\Filament\Admin\Concerns\BusquedaPorCampo;
+
+    /** Campos del selector "buscar en" de la barra de búsqueda (ver Support\BusquedaGenerica). */
+    public function camposBusqueda(): array
+    {
+        return [
+            'detalle' => ['Detalle', ['detalle']],
+            'id_cliente' => ['ID cliente', ['=cliente.nro_cliente']],
+            'cliente' => ['Cliente', ['cliente.nombres', 'cliente.ap_paterno', 'cliente.ap_materno']],
+            'caso' => ['N° proceso', ['=caso_id']],
+        ];
+    }
+
     use InteractsWithTable;
     use MigasDeNavegacion;
 
@@ -125,6 +138,9 @@ class VerGastos extends Page implements HasTable
         $bs = fn (float $m) => ($m < 0 ? '- ' : '').'Bs. '.number_format(abs($m), 0, ',', '.');
 
         return $table
+            // Búsqueda con el selector "buscar en" (campos de la página: camposBusqueda()).
+            ->searchable()
+            ->searchUsing(fn (\Illuminate\Database\Eloquent\Builder $query, string $search, $livewire) => method_exists($livewire, 'aplicarBusqueda') ? $livewire->aplicarBusqueda($query, $search) : $query)
             ->query(GastoJudicial::query()->with(['cliente', 'caso', 'personal']))
             ->defaultSort(fn (Builder $query) => $query->orderByDesc("fecha")->orderByDesc("id"))
             ->defaultGroup(

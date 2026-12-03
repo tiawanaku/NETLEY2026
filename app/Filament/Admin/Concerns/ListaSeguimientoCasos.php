@@ -22,7 +22,9 @@ trait ListaSeguimientoCasos
     /** @var array<int, int|string> */
     public array $seleccionados = [];
 
-    /** Cuadro de búsqueda: ID cliente, N° de caso, nombre, apellidos o CI. */
+    use BusquedaPorCampo;
+
+    /** Cuadro de búsqueda (con el selector "buscar por", ver Support\BusquedaClientes). */
     public string $busqueda = '';
 
     /** 'realizar' (Seguimiento diario) o 'informe' (Informe seguimiento diario). */
@@ -37,29 +39,10 @@ trait ListaSeguimientoCasos
         return Caso::query()
             ->whereNotIn('estado', EstadoCaso::cerrados())
             ->when($ids !== null, fn ($q) => $q->whereHas('personal', fn ($q2) => $q2->whereIn('personal.id', $ids)))
-            // Búsqueda. Un número: el ID de cliente EXACTO (va primero) o un
-            // CI que empiece así — ya no el N° de caso, que mezclaba clientes
-            // (buscar "63" mostraba primero al cliente cuyo CASO es el 63).
-            // Con letras: cada palabra en el nombre, apellidos o CI.
-            ->when(filled($texto = trim($this->busqueda)), function ($q) use ($texto) {
-                if (ctype_digit($texto)) {
-                    $q->where(fn ($q2) => $q2
-                        ->whereHas('cliente', fn ($c) => $c->where('nro_cliente', (int) $texto))
-                        ->orWhereHas('cliente', fn ($c) => $c->where('ci', 'like', $texto.'%')))
-                        ->orderByRaw('(select clientes.nro_cliente from clientes where clientes.id = casos.cliente_id) = ? desc', [(int) $texto]);
-
-                    return;
-                }
-
-                foreach (preg_split('/\s+/', $texto) as $palabra) {
-                    $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $palabra).'%';
-                    $q->whereHas('cliente', fn ($c) => $c->where(fn ($c2) => $c2
-                        ->where('nombres', 'like', $like)
-                        ->orWhere('ap_paterno', 'like', $like)
-                        ->orWhere('ap_materno', 'like', $like)
-                        ->orWhere('ci', 'like', $like)));
-                }
-            })
+            // Búsqueda con el selector "buscar por" (Todos, ID cliente, Nombre,
+            // CI, Teléfono, NUREJ, CUD; el ID exacto va primero). Nunca por
+            // N° de caso: mezclaba clientes. Ver Support\BusquedaClientes.
+            ->when(filled(trim($this->busqueda)), fn ($q) => \App\Support\BusquedaClientes::casos($q, $this->busqueda, $this->campoBusqueda))
             ->with(['cliente', 'delito'])
             ->withCount([
                 'actuados as pendientes_count' => fn ($q) => $q->pendientes(),
