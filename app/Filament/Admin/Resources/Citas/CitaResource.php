@@ -41,6 +41,12 @@ class CitaResource extends Resource
         return auth()->user()?->puede('agenda') ?? false;
     }
 
+    /** Un abogado solo ve (y abre) sus propias citas. */
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return \App\Support\AlcancePersonal::citasDelAbogado(parent::getEloquentQuery());
+    }
+
     /**
      * "Agenda" del menú lateral abre primero el calendario (AgendaCalendario);
      * desde ahí, "Ver lista" lleva a este listado (y "Ver calendario" de

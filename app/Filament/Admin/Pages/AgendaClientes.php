@@ -66,7 +66,7 @@ class AgendaClientes extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn () => Cita::query()->whereNotNull('caso_id'))
+            ->query(fn () => \App\Support\AlcancePersonal::citasDelAbogado(Cita::query())->whereNotNull('caso_id'))
             ->columns([
                 TextColumn::make('fecha')->date()->sortable(),
                 TextColumn::make('hora')->time(),

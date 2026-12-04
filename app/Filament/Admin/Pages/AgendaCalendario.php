@@ -205,7 +205,8 @@ class AgendaCalendario extends Page
      */
     protected function bloqueosEntre(string $desde, string $hasta): Collection
     {
-        $soloDe = $this->personalId ?? \App\Support\AlcancePersonal::abogado();
+        // Un abogado solo ve sus propios bloqueos (aunque cambie ?personal=).
+        $soloDe = \App\Support\AlcancePersonal::abogado() ?? $this->personalId;
 
         return \App\Models\BloqueoAgenda::query()
             ->whereBetween('fecha', [$desde, $hasta])

@@ -64,7 +64,8 @@ class ListCitas extends ListRecords
         $personalId = $this->tableFilters['personal']['value'] ?? null;
         $abogado = $personalId ? Personal::find($personalId) : null;
 
-        $dias = Cita::query()
+        // Un abogado solo imprime sus propias citas.
+        $dias = \App\Support\AlcancePersonal::citasDelAbogado(Cita::query())
             ->where('anulada', false)
             ->when(
                 $personalId,

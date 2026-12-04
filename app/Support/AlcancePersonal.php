@@ -84,8 +84,9 @@ class AlcancePersonal
     }
 
     /**
-     * Consultas del abogado: las que tienen una cita suya (Agendados) o
-     * que ya pasaron a un caso suyo.
+     * Consultas del abogado: las nuevas (abiertas y sin cita vigente: aún
+     * no son de nadie, cualquier abogado puede atenderlas), las que tienen
+     * una cita suya (Agendados) o que ya pasaron a un caso suyo.
      */
     public static function consultasDelAbogado(Builder $query): Builder
     {
@@ -94,7 +95,10 @@ class AlcancePersonal
         }
 
         return $query->where(fn (Builder $q) => $q
-            ->whereHas('citas', fn (Builder $c) => self::citasDelAbogado($c))
+            ->where(fn (Builder $n) => $n
+                ->whereIn('estado', \App\Enums\EstadoConsulta::abiertos())
+                ->whereDoesntHave('citas', fn (Builder $c) => $c->where('anulada', false)))
+            ->orWhereHas('citas', fn (Builder $c) => self::citasDelAbogado($c))
             ->orWhereHas('caso', fn (Builder $c) => self::casosDelAbogado($c)));
     }
 }

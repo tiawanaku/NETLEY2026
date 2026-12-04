@@ -129,7 +129,7 @@ class AdminPanelProvider extends PanelProvider
                     );
                 },
             )
-            // Abogados: menú lateral fijo con solo Escritorio, Agendados, Clientes
+            // Abogados: menú lateral fijo con solo Escritorio, Nuevas consultas, Agendados, Clientes
             // ejecutivos, Registrar pagos y Agenda (los datos de cada pantalla
             // se limitan a lo suyo, ver AlcancePersonal). El resto de roles,
             // el menú de siempre.
@@ -143,6 +143,10 @@ class AdminPanelProvider extends PanelProvider
                         ->icon('heroicon-o-home')
                         ->url(Dashboard::getUrl())
                         ->isActiveWhen(fn (): bool => request()->routeIs(Dashboard::getRouteName())),
+                    NavigationItem::make('Nuevas consultas')
+                        ->icon('heroicon-o-inbox-arrow-down')
+                        ->url(ConsultaResource::getUrl('index').'?tab=nuevas')
+                        ->isActiveWhen(fn (): bool => ConsultaResource::pestanaActual() === 'nuevas'),
                     NavigationItem::make('Agendados')
                         ->icon('heroicon-o-chat-bubble-left-right')
                         ->url(ConsultaResource::getUrl('index').'?tab=agendados')
