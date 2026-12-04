@@ -31,7 +31,8 @@ class CitaForm
                     ->multiple()
                     ->searchable(),
                 DatePicker::make('fecha')->required()->default(now()),
-                CampoHora::make('hora')->label('Hora')->required(),
+                CampoHora::make('hora')->label('Hora')->required()
+                    ->rule(\App\Support\ChoqueCitas::regla(fn ($record) => $record?->getKey())),
                 TextInput::make('tipo'),
                 TextInput::make('origen'),
                 Textarea::make('detalle'),

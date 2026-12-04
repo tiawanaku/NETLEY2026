@@ -2,33 +2,273 @@
 
 namespace App\Filament\Admin\Pages;
 
-use App\Filament\Admin\Widgets\CasosProximosWidget;
-use App\Filament\Admin\Widgets\CasosVencidosWidget;
-use App\Filament\Admin\Widgets\CitasHoyWidget;
-use App\Filament\Admin\Widgets\LlamadasHoyWidget;
-use App\Filament\Admin\Widgets\PagosPorVencerWidget;
-use App\Filament\Admin\Widgets\ResumenWidget;
+use App\Enums\EstadoCaso;
+use App\Enums\EstadoConsulta;
+use App\Enums\EstadoCuota;
+use App\Filament\Admin\Resources\Casos\CasoResource;
+use App\Filament\Admin\Resources\Clientes\ClienteResource;
+use App\Filament\Admin\Support\IndicadoresCliente;
+use App\Models\ActuadoCaso;
+use App\Models\Caso;
+use App\Models\Cita;
+use App\Models\Cliente;
+use App\Models\PlanPago;
+use App\Support\AlcancePersonal;
 use Filament\Pages\Dashboard as BaseDashboard;
-use Filament\Widgets\AccountWidget;
+use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\View;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Livewire\Attributes\Url;
 
 /**
- * Reemplaza dashboard.php: mismas 5 secciones de alerta, en el mismo orden
- * (Vencidos / Próximos / Citas hoy / Llamadas hoy / Pagos por vencer).
- * Los widgets financieros/gráficos (CasosPorEstado, IngresosMensuales,
- * TopDelitos, ClientesEnMora) quedan solo en Estadísticas.
+ * Escritorio: seis tarjetas que funcionan como botones (Agendados, Casos,
+ * Pagos, Documentos faltantes, Requerimientos de hoy, Mi agenda) y debajo
+ * una sola lista: por defecto los clientes ejecutivos; al pulsar una
+ * tarjeta, lo de esa tarjeta (pulsarla otra vez vuelve a los clientes).
+ *
+ * Administración ve todo; un abogado (o una procuradora, con sus abogados)
+ * solo lo suyo — ver AlcancePersonal::idsRelevantes().
  */
-class Dashboard extends BaseDashboard
+class Dashboard extends BaseDashboard implements HasTable
 {
+    use InteractsWithTable;
+
+    /** clientes | agendados | casos | pagos | documentos | requerimientos | agenda */
+    #[Url(as: 'ver')]
+    public string $panel = 'clientes';
+
+    public const PANELES = [
+        'agendados' => ['Agendados', 'heroicon-o-calendar-days', 'Consultas con cita agendada, de hoy en adelante'],
+        'casos' => ['Casos', 'heroicon-o-briefcase', 'Casos activos'],
+        'pagos' => ['Pagos', 'heroicon-o-banknotes', 'Cuotas atrasadas y que vencen en los próximos 7 días'],
+        'documentos' => ['Documentos faltantes', 'heroicon-o-document-arrow-up', 'Casos con documentos por subir'],
+        'requerimientos' => ['Requerimientos de hoy', 'heroicon-o-clipboard-document-check', 'Actuados a realizar hoy'],
+        'agenda' => ['Mi agenda', 'heroicon-o-clock', 'Citas de hoy y de los próximos 7 días'],
+    ];
+
+    public function getTitle(): string
+    {
+        return 'Escritorio';
+    }
+
     public function getWidgets(): array
     {
+        return [];
+    }
+
+    /** Pulsar una tarjeta: la abre; pulsarla otra vez vuelve a los clientes ejecutivos. */
+    public function elegir(string $panel): void
+    {
+        $this->panel = $this->panel === $panel || ! array_key_exists($panel, self::PANELES) ? 'clientes' : $panel;
+        // La tabla cambia de registros y columnas: se rearma desde cero.
+        $this->redirect(static::getUrl($this->panel === 'clientes' ? [] : ['ver' => $this->panel]), navigate: true);
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema->components([
+            View::make('filament.admin.pages.escritorio-tarjetas'),
+            EmbeddedTable::make(),
+        ]);
+    }
+
+    /* ---------- Alcance: administración todo, abogado lo suyo ---------- */
+
+    /** @return array<int, int>|null */
+    protected function ids(): ?array
+    {
+        return AlcancePersonal::idsRelevantes(auth()->user());
+    }
+
+    protected function casosActivos(): Builder
+    {
+        $ids = $this->ids();
+
+        return Caso::query()
+            ->whereNotIn('estado', EstadoCaso::cerrados())
+            ->when($ids !== null, fn ($q) => $q->whereHas('personal', fn ($q2) => $q2->whereIn('personal.id', $ids)));
+    }
+
+    protected function citas(): Builder
+    {
+        $ids = $this->ids();
+
+        return Cita::query()
+            ->where('anulada', false)
+            ->when($ids !== null, fn ($q) => $q->whereHas('personal', fn ($q2) => $q2->whereIn('personal.id', $ids)));
+    }
+
+    /* ---------- Consultas de cada tarjeta ---------- */
+
+    protected function consulta(string $panel): Builder
+    {
+        $ids = $this->ids();
+
+        return match ($panel) {
+            'agendados' => $this->citas()
+                ->whereNotNull('consulta_id')
+                ->whereDate('fecha', '>=', today())
+                ->whereHas('consulta', fn ($q) => $q->where('estado', EstadoConsulta::Agendado)),
+            'casos' => $this->casosActivos(),
+            'pagos' => PlanPago::query()
+                ->where('estado', EstadoCuota::Pendiente)
+                ->whereDate('fecha', '<=', today()->addDays(7))
+                ->whereHas('caso', fn ($q) => $q->whereNotIn('estado', EstadoCaso::cerrados())
+                    ->when($ids !== null, fn ($q2) => $q2->whereHas('personal', fn ($q3) => $q3->whereIn('personal.id', $ids)))),
+            'documentos' => $this->casosActivos()->where('documentos_pendientes', true),
+            'requerimientos' => ActuadoCaso::query()
+                ->pendientes()
+                ->whereDate('fecha', today())
+                ->whereHas('caso', fn ($q) => $q->whereNotIn('estado', EstadoCaso::cerrados())
+                    ->when($ids !== null, fn ($q2) => $q2->whereHas('personal', fn ($q3) => $q3->whereIn('personal.id', $ids)))),
+            'agenda' => $this->citas()->whereBetween('fecha', [today()->toDateString(), today()->addDays(7)->toDateString()]),
+            default => Cliente::query()->whereHas('casos', fn ($q) => $q->whereNotIn('estado', EstadoCaso::cerrados())
+                ->when($ids !== null, fn ($q2) => $q2->whereHas('personal', fn ($q3) => $q3->whereIn('personal.id', $ids)))),
+        };
+    }
+
+    /** Número de cada tarjeta. @return array<string, int> */
+    public function conteos(): array
+    {
+        return collect(array_keys(self::PANELES))->mapWithKeys(fn ($p) => [$p => $this->consulta($p)->count()])->all();
+    }
+
+    /**
+     * Tarjeta "Casos cerrados" (junto a la bienvenida): total y, según el
+     * resultado del informe de cierre, ganados, perdidos, conciliados
+     * (transacción / acuerdo) y abandonados. Mismo alcance que el resto.
+     *
+     * @return array{total: int, ganados: int, perdidos: int, conciliados: int, abandonados: int}
+     */
+    public function cerrados(): array
+    {
+        $ids = $this->ids();
+
+        $resultados = Caso::query()
+            ->whereIn('estado', EstadoCaso::cerrados())
+            ->when($ids !== null, fn ($q) => $q->whereHas('personal', fn ($q2) => $q2->whereIn('personal.id', $ids)))
+            ->with('informeCierre')
+            ->get(['id'])
+            ->map(fn (Caso $c) => $c->informeCierre?->resultado);
+
         return [
-            AccountWidget::class,
-            ResumenWidget::class,
-            CasosVencidosWidget::class,
-            CasosProximosWidget::class,
-            CitasHoyWidget::class,
-            LlamadasHoyWidget::class,
-            PagosPorVencerWidget::class,
+            'total' => $resultados->count(),
+            'ganados' => $resultados->filter(fn ($r) => $r === 'se_gano_proceso')->count(),
+            'perdidos' => $resultados->filter(fn ($r) => $r === 'se_perdio_proceso')->count(),
+            'conciliados' => $resultados->filter(fn ($r) => $r === 'transaccion')->count(),
+            'abandonados' => $resultados->filter(fn ($r) => $r === 'abandono')->count(),
         ];
+    }
+
+    /* ---------- La lista de abajo ---------- */
+
+    public function table(Table $table): Table
+    {
+        $clienteNro = fn (?Cliente $c) => $c?->numero;
+        $abogados = fn ($registro) => $registro?->personal?->map(fn ($p) => $p->nombre_completo)->implode(', ') ?: '—';
+
+        $table = $table
+            ->heading(self::PANELES[$this->panel][0] ?? 'Clientes ejecutivos')
+            ->description(self::PANELES[$this->panel][2] ?? 'Clientes con al menos un caso activo')
+            ->paginated([10, 25, 50])
+            ->defaultPaginationPageOption(25);
+
+        return match ($this->panel) {
+            'agendados' => $table
+                ->query($this->consulta('agendados')->with(['consulta', 'personal']))
+                ->defaultSort(fn (Builder $query) => $query->orderBy('fecha')->orderBy('hora'))
+                ->recordUrl(fn (Cita $c) => AgendaCalendario::urlCita($c))
+                ->columns([
+                    TextColumn::make('fecha')->label('Fecha')->date('d/m/Y'),
+                    TextColumn::make('hora')->label('Hora')->formatStateUsing(fn ($state) => substr((string) $state, 0, 5)),
+                    TextColumn::make('consulta.nombre_completo')->label('Nombre')->searchable(['nombres', 'ap_paterno', 'ap_materno']),
+                    TextColumn::make('abogados')->label('Abogado(s)')->state(fn (Cita $c) => $abogados($c)),
+                    TextColumn::make('detalle')->label('Nota')->limit(60)->placeholder('—'),
+                ])
+                ->emptyStateHeading('No hay consultas agendadas'),
+            'casos', 'documentos' => $table
+                ->query($this->consulta($this->panel)->with(['cliente', 'personal', 'planesPago']))
+                ->defaultSort('id', 'desc')
+                ->recordUrl(fn (Caso $c) => CasoResource::getUrl('edit', ['record' => $c]).($this->panel === 'documentos' ? '?relation=1' : ''))
+                ->columns([
+                    TextColumn::make('cliente.nro_cliente')->label('ID cliente'),
+                    TextColumn::make('cliente.nombre_completo')->label('Nombre')
+                        ->searchable(query: fn (Builder $q, string $s) => $q->whereHas('cliente', fn ($c) => $c->where('nombres', 'like', "%$s%")->orWhere('ap_paterno', 'like', "%$s%")->orWhere('ap_materno', 'like', "%$s%"))),
+                    TextColumn::make('id')->label('Caso')->formatStateUsing(fn ($state) => 'N° '.$state),
+                    TextColumn::make('materia_legal')->label('Materia')->placeholder('—'),
+                    TextColumn::make('abogados')->label('Abogado(s)')->state(fn (Caso $c) => $abogados($c)),
+                    TextColumn::make('fecha_fin')->label('Fecha fin')->date('d/m/Y')->placeholder('—'),
+                    TextColumn::make('alerta')->label('Alerta')->html()->state(fn (Caso $c) => IndicadoresCliente::renderCaso($c)),
+                ])
+                ->emptyStateHeading($this->panel === 'documentos' ? 'No hay documentos faltantes' : 'No hay casos activos'),
+            'pagos' => $table
+                ->query($this->consulta('pagos')->with('caso.cliente'))
+                ->defaultSort('fecha')
+                ->recordUrl(fn (PlanPago $p) => NuevoPago::getUrl(['cliente' => $p->caso?->cliente_id]))
+                ->columns([
+                    TextColumn::make('fecha')->label('Vence')->date('d/m/Y'),
+                    TextColumn::make('situacion')->label('Situación')->badge()
+                        ->state(fn (PlanPago $p) => ($d = (int) today()->diffInDays($p->fecha, false)) < 0 ? 'Atrasada '.abs($d).' día(s)' : ($d === 0 ? 'Vence hoy' : 'Vence en '.$d.' día(s)'))
+                        ->color(fn (PlanPago $p) => $p->fecha->lt(today()) ? 'danger' : 'warning'),
+                    TextColumn::make('caso.cliente.nro_cliente')->label('ID cliente'),
+                    TextColumn::make('caso.cliente.nombre_completo')->label('Nombre')
+                        ->searchable(query: fn (Builder $q, string $s) => $q->whereHas('caso.cliente', fn ($c) => $c->where('nombres', 'like', "%$s%")->orWhere('ap_paterno', 'like', "%$s%")->orWhere('ap_materno', 'like', "%$s%"))),
+                    TextColumn::make('caso_id')->label('Caso')->formatStateUsing(fn ($state) => 'N° '.$state),
+                    TextColumn::make('numero')->label('Cuota')->formatStateUsing(fn ($state) => 'N° '.$state),
+                    TextColumn::make('monto')->label('Monto')->formatStateUsing(fn ($state) => 'Bs. '.number_format((float) $state, 0, ',', '.')),
+                ])
+                ->emptyStateHeading('No hay cuotas atrasadas ni por vencer'),
+            'requerimientos' => $table
+                ->query($this->consulta('requerimientos')->with(['caso.cliente', 'personal']))
+                ->defaultSort(fn (Builder $query) => $query->orderBy('hora'))
+                ->recordUrl(fn (ActuadoCaso $a) => CasoResource::getUrl('edit', ['record' => $a->caso_id]).'?relation=2')
+                ->columns([
+                    TextColumn::make('hora_corta')->label('Hora')->placeholder('—'),
+                    TextColumn::make('caso.cliente.nro_cliente')->label('ID cliente'),
+                    TextColumn::make('caso.cliente.nombre_completo')->label('Nombre'),
+                    TextColumn::make('tipo')->label('Actuado'),
+                    TextColumn::make('detalle')->label('Detalle')->wrap()->placeholder('—'),
+                    TextColumn::make('instancia')->label('Instancia')->wrap()->placeholder('—'),
+                    TextColumn::make('personal.nombre_completo')->label('Responsable')->placeholder('—'),
+                ])
+                ->emptyStateHeading('No hay requerimientos para hoy'),
+            'agenda' => $table
+                ->query($this->consulta('agenda')->with(['consulta', 'caso.cliente', 'personal']))
+                ->defaultSort(fn (Builder $query) => $query->orderBy('fecha')->orderBy('hora'))
+                ->recordUrl(fn (Cita $c) => AgendaCalendario::urlCita($c))
+                ->columns([
+                    TextColumn::make('fecha')->label('Fecha')->date('d/m/Y'),
+                    TextColumn::make('hora')->label('Hora')->formatStateUsing(fn ($state) => substr((string) $state, 0, 5)),
+                    TextColumn::make('nombre')->label('Nombre')
+                        ->state(fn (Cita $c) => $c->caso?->cliente?->nombre_completo ?? $c->consulta?->nombre_completo ?? '—'),
+                    TextColumn::make('origen')->label('Tipo')->badge()
+                        ->state(fn (Cita $c) => $c->caso_id ? 'Cliente ejecutivo' : 'Consulta')
+                        ->color(fn (string $state) => $state === 'Consulta' ? 'gray' : 'info'),
+                    TextColumn::make('abogados')->label('Abogado(s)')->state(fn (Cita $c) => $abogados($c)),
+                    TextColumn::make('detalle')->label('Nota')->limit(60)->placeholder('—'),
+                ])
+                ->emptyStateHeading('No hay citas en los próximos 7 días'),
+            default => $table
+                ->query($this->consulta('clientes')->with(['casos.planesPago', 'casos.personal']))
+                ->defaultSort('id', 'desc')
+                ->recordUrl(fn (Cliente $c) => ClienteResource::getUrl('edit', ['record' => $c]))
+                ->searchable()
+                ->searchUsing(fn (Builder $query, string $search) => \App\Support\BusquedaClientes::clientes($query, $search, 'todos'))
+                ->columns([
+                    TextColumn::make('nro_cliente')->label('ID cliente'),
+                    TextColumn::make('nombre_completo')->label('Nombre'),
+                    TextColumn::make('activos')->label('Casos activos')->badge()
+                        ->state(fn (Cliente $c) => $c->casos->filter(fn ($caso) => ! $caso->estado?->esCerrado())->count()),
+                    TextColumn::make('abogados')->label('Abogado(s)')
+                        ->state(fn (Cliente $c) => $c->casos->filter(fn ($caso) => ! $caso->estado?->esCerrado())->flatMap->personal->unique('id')->map(fn ($p) => $p->nombre_completo)->implode(', ') ?: '—'),
+                    TextColumn::make('indicadores')->label('Alertas')->html()->state(fn (Cliente $c) => IndicadoresCliente::render($c)),
+                ])
+                ->emptyStateHeading('No hay clientes ejecutivos'),
+        };
     }
 }

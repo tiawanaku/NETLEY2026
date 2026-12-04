@@ -44,12 +44,12 @@
                                     </td>
                                 @endif
                                 <td style="white-space:nowrap">{{ $a->fecha?->format('d-m-Y') ?? '—' }}</td>
-                                <td>{{ $a->hora_corta ?? '—' }}</td>
+                                <td style="white-space:nowrap">{{ $a->hora_corta ?? '—' }}</td>
                                 <td>{{ $a->caso?->cliente?->numero ?? $a->caso?->cliente_id }}</td>
                                 <td class="netley-var-nombre">{{ $a->caso?->cliente?->nombre_completo ?? '—' }}</td>
                                 <td class="netley-var-actuado">{{ $a->tipo }}</td>
                                 <td class="netley-var-detalle">{{ $a->detalle ?? '—' }}</td>
-                                <td>{{ $this::nurej($a->caso) }}</td>
+                                <td class="netley-var-nurej">{{ $this::nurej($a->caso) }}</td>
                                 <td class="netley-var-nombre">{{ $a->personal?->nombre_completo ?? '—' }}</td>
                                 {{-- Pendiente: en rojo si es Sí. --}}
                                 <td class="netley-c">

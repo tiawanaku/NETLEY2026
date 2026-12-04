@@ -121,6 +121,21 @@ class RegistrarGastos extends Page implements HasTable
     /** Estado del formulario de "Registrar gastos". */
     public ?array $data = [];
 
+    /** El formulario aparece recién al pulsar "Agregar ingreso o gasto +". */
+    public bool $mostrarRegistro = false;
+
+    public function abrirRegistro(): void
+    {
+        $this->llenarFormulario($this->clienteId);
+        $this->mostrarRegistro = true;
+    }
+
+    public function cerrarRegistro(): void
+    {
+        $this->mostrarRegistro = false;
+        $this->llenarFormulario($this->clienteId);
+    }
+
     public function mount(): void
     {
         $this->llenarFormulario($this->clienteId);
@@ -251,9 +266,10 @@ class RegistrarGastos extends Page implements HasTable
 
         Notification::make()->title('Gastos registrados')->success()->send();
 
-        // Mismo cliente (para seguir registrando y ver su saldo), filas en blanco.
+        // Mismo cliente; el formulario se cierra y queda en blanco (lo registrado se ve en la tabla).
         $this->clienteId = $clienteId;
         $this->llenarFormulario($clienteId);
+        $this->mostrarRegistro = false;
     }
 
     public function content(Schema $schema): Schema
@@ -265,15 +281,21 @@ class RegistrarGastos extends Page implements HasTable
             // Con cliente: primero su nombre, luego el registro (Proceso,
             // Responsable, Fecha y las filas) y abajo sus movimientos.
             View::make('filament.admin.gastos.cliente-cabecera')->visible(fn () => $this->cliente !== null),
+            // Primero solo el botón; el formulario aparece al pulsarlo.
+            \Filament\Schemas\Components\Actions::make([
+                Action::make('abrirRegistro')
+                    ->label('Agregar ingreso o gasto +')
+                    ->action(fn () => $this->abrirRegistro()),
+            ])->visible(fn () => $this->cliente !== null && ! $this->mostrarRegistro),
             \Filament\Schemas\Components\Form::make([\Filament\Schemas\Components\EmbeddedSchema::make('form')])
                 ->id('form')
                 ->livewireSubmitHandler('guardar')
-                ->visible(fn () => $this->cliente !== null)
+                ->visible(fn () => $this->cliente !== null && $this->mostrarRegistro)
                 ->footer([
                     \Filament\Schemas\Components\Actions::make([
                         Action::make('guardar')->label('Guardar')->submit('guardar')->extraAttributes(['data-enter-submit' => 'true']),
-                        Action::make('volverAlListado')->label('Volver a la lista')->color('gray')
-                            ->url(fn () => static::getUrl()),
+                        Action::make('cancelarRegistro')->label('Cancelar')->color('gray')
+                            ->action(fn () => $this->cerrarRegistro()),
                     ]),
                 ]),
             // Movimientos y saldo del cliente elegido.

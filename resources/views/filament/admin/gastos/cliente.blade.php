@@ -10,7 +10,7 @@
 {{-- Nombre del cliente: arriba del formulario (gastos/cliente-cabecera). Sin tarjetas de Ingresos/Gastos/Saldo (a pedido). --}}
 <div class="netley-lseg-tabla">
     @if ($movs->isEmpty())
-        <p class="netley-lseg-vacio">Sin gastos judiciales todavía.{{ $this->soloLectura() ? '' : ' Regístralos con el formulario de arriba.' }}</p>
+        <p class="netley-lseg-vacio">Sin gastos judiciales todavía.{{ $this->soloLectura() ? '' : ' Regístralos con "Agregar ingreso o gasto +".' }}</p>
     @else
         <table>
             <thead>

@@ -149,8 +149,12 @@ class CasoResource extends Resource
                 JuzgadosRelationManager::class,
                 OtrosSeguimientosRelationManager::class,
             ])->icon('heroicon-o-clipboard-document-list'),
-            // Citas con el personal + botón para agendar una nueva.
-            CitasRelationManager::class,
+            // Citas con el personal: pendientes (+ botón para agendar una
+            // nueva) y cerradas, en dos tablas.
+            RelationGroup::make('Citas', [
+                CitasRelationManager::class,
+                \App\Filament\Admin\Resources\Casos\RelationManagers\CitasCerradasRelationManager::class,
+            ])->icon('heroicon-o-calendar-days'),
         ];
     }
 

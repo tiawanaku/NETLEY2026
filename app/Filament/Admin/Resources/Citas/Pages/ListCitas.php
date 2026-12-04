@@ -26,6 +26,7 @@ class ListCitas extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            \App\Filament\Admin\Support\BloquearHorario::action(),
             Action::make('verCalendario')
                 ->label('Ver calendario')
                 ->icon('heroicon-o-calendar')

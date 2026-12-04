@@ -101,7 +101,8 @@ class AgendarCitaAction
                 DatePicker::make('fecha')->required()->live()->extraInputAttributes(['data-enter-nav' => 'true', 'id' => 'agendar-cita-fecha']),
                 // onBlur: re-renderizar a cada tecla cortaría lo que se está
                 // escribiendo; basta con avisar al salir del campo.
-                CampoHora::make('hora')->label('Hora')->required()->live(onBlur: true),
+                // 30 min por cita: no se cruza con otra del mismo abogado (ChoqueCitas).
+                CampoHora::make('hora')->label('Hora')->required()->live(onBlur: true)->rule(\App\Support\ChoqueCitas::regla()),
                 CamposServicios::make(),
                 Textarea::make('detalle')->label('Nota')->rows(3)->extraInputAttributes(['data-enter-nav' => 'true']),
                 // Datos de comisión del formulario de papel "Consultas directas".

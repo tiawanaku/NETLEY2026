@@ -250,6 +250,15 @@ class CasoActions
         return $record instanceof Caso ? $record : $livewire->getOwnerRecord();
     }
 
+    /** Ids del personal asignado al caso que figura como abogado (opciones del selector). @return array<int, int|string> */
+    protected static function abogadosDelCaso(Caso $caso): array
+    {
+        $opciones = array_keys(PersonalEspecialidades::personalOptionsPlain(null, [], 'Abogado'));
+        $asignados = $caso->personal()->pluck('personal.id')->all();
+
+        return array_values(array_filter($opciones, fn ($id) => in_array((int) $id, array_map('intval', $asignados), true)));
+    }
+
     public static function agendarCita(): Action
     {
         return Action::make('agendarCitaCaso')
@@ -262,6 +271,8 @@ class CasoActions
                     ->options(fn () => PersonalEspecialidades::personalOptionsPlain(null, [], 'Abogado'))
                     ->multiple()
                     ->searchable()
+                    // Ya cargado con el/los abogado(s) asignados al caso.
+                    ->default(fn ($livewire, $record = null) => self::abogadosDelCaso(self::casoDe($livewire, $record)))
                     ->live(),
                 Placeholder::make('agenda_personal')
                     ->label('Agenda (próximos 14 días)')
@@ -270,13 +281,11 @@ class CasoActions
                 // El id fijo lo usa agenda-preview.blade.php para escribir la
                 // fecha directo al hacer clic en un día del mini-calendario.
                 DatePicker::make('fecha')->required()->default(now())->extraInputAttributes(['id' => 'agendar-cita-fecha']),
-                CampoHora::make('hora')->label('Hora')->required(),
-                Textarea::make('detalle')->rows(3),
-                // Se guardan en el caso (no en la cita).
-                CamposDenuncia::denunciado()
-                    ->default(fn ($livewire, $record = null) => self::casoDe($livewire, $record)->denunciado),
-                CamposDenuncia::denuncias()
-                    ->default(fn ($livewire, $record = null) => CamposDenuncia::ids(self::casoDe($livewire, $record))),
+                // 30 min por cita: no se cruza con otra del mismo abogado.
+                CampoHora::make('hora')->label('Hora')->required()->rule(\App\Support\ChoqueCitas::regla()),
+                // "Nota" (se guarda en citas.detalle). Sin denunciado ni
+                // denunciante en este formulario (a pedido).
+                Textarea::make('detalle')->label('Nota')->rows(3),
             ])
             ->action(function (array $data, $livewire, $record = null): void {
                 $record = self::casoDe($livewire, $record);
@@ -291,12 +300,7 @@ class CasoActions
                     if (filled($data['personal'] ?? null)) {
                         $cita->personal()->sync($data['personal']);
                     }
-
-                    $record->update(['denunciado' => filled($data['denunciado'] ?? null) ? $data['denunciado'] : null]);
-                    CamposDenuncia::sincronizar($record, $data['denuncias'] ?? []);
                 });
-
-                CamposDenuncia::refrescarFicha($livewire, $record);
 
                 Notification::make()->title('Cita agendada')->success()->send();
             });

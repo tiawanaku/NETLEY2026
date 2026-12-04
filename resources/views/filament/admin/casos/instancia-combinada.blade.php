@@ -29,6 +29,7 @@
             @foreach ($grupos as $g)
                 {{-- Fila título: la fiscalía / juzgado / instancia, sus datos y sus botones. --}}
                 <tbody class="netley-inst-grupo" wire:key="grupo-{{ $g['clave'] }}">
+                    @if ($g['cabecera'] ?? true)
                     <tr>
                         <td colspan="9">
                             <div class="netley-inst-cabecera">
@@ -48,6 +49,7 @@
                             </div>
                         </td>
                     </tr>
+                    @endif
                     @if ($g['actuados']->isEmpty())
                         <tr><td colspan="9" class="netley-seg-vacio">Sin actuados registrados.</td></tr>
                     @endif

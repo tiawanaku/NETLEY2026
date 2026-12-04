@@ -11,16 +11,23 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Pestaña "Citas" de la ficha del caso: las citas que tuvo el cliente con
- * el personal — las agendadas para el caso y las de su consulta de origen
- * (antes de ser cliente ejecutivo) — y el botón para agendar una nueva
- * (reemplaza al "Agendar cita" que estaba arriba en la ficha).
+ * Pestaña "Citas" de la ficha del caso, en dos tablas (a pedido): esta,
+ * "Citas pendientes" (de hoy en adelante y no anuladas, con el botón para
+ * agendar una nueva), y CitasCerradasRelationManager (pasadas o anuladas).
+ * Incluye las citas agendadas para el caso y las de su consulta de origen
+ * (antes de ser cliente ejecutivo).
  */
 class CitasRelationManager extends RelationManager
 {
     protected static string $relationship = 'citas';
 
-    protected static ?string $title = 'Citas';
+    protected static ?string $title = 'Citas pendientes';
+
+    /** true: pasadas o anuladas (CitasCerradasRelationManager). */
+    protected static function cerradas(): bool
+    {
+        return false;
+    }
 
     protected static string|\BackedEnum|null $icon = 'heroicon-o-calendar-days';
 
@@ -32,9 +39,13 @@ class CitasRelationManager extends RelationManager
 
         return $table
             ->recordTitleAttribute('fecha')
-            // También las citas de la consulta con la que empezó el caso.
-            ->modifyQueryUsing(fn (Builder $query) => $query
-                ->orWhereIn('consulta_id', $consultas)
+            // Las del caso y las de la consulta con la que empezó (agrupadas
+            // entre paréntesis para que el filtro pendientes/cerradas aplique a ambas).
+            ->query(fn () => Cita::query()
+                ->where(fn (Builder $q) => $q->where('caso_id', $caso->getKey())->orWhereIn('consulta_id', $consultas))
+                ->where(fn (Builder $q) => static::cerradas()
+                    ? $q->where('anulada', true)->orWhereDate('fecha', '<', today())
+                    : $q->where('anulada', false)->where(fn (Builder $q2) => $q2->whereNull('fecha')->orWhereDate('fecha', '>=', today())))
                 ->with('personal'))
             ->columns([
                 TextColumn::make('fecha')->label('Fecha')->date('d/m/Y')->sortable(),
@@ -67,11 +78,12 @@ class CitasRelationManager extends RelationManager
                         default => 'warning',
                     }),
             ])
-            ->defaultSort('fecha', 'desc')
-            ->headerActions([
+            // Pendientes: la más próxima primero. Cerradas: la más reciente primero.
+            ->defaultSort('fecha', static::cerradas() ? 'desc' : 'asc')
+            ->headerActions(static::cerradas() ? [] : [
                 CasoActions::agendarCita()->label('Agendar nueva cita'),
             ])
-            ->emptyStateHeading('Todavía no hay citas')
-            ->emptyStateDescription('Agenda la primera con "Agendar nueva cita".');
+            ->emptyStateHeading(static::cerradas() ? 'No hay citas cerradas' : 'No hay citas pendientes')
+            ->emptyStateDescription(static::cerradas() ? null : 'Agenda una con "Agendar nueva cita".');
     }
 }

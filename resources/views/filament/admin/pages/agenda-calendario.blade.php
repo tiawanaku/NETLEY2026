@@ -100,6 +100,12 @@
                                 {{ $dia['fecha']->day }}
                             </div>
 
+                            @foreach ($dia['bloqueos'] as $b)
+                                <button type="button" class="netley-bloqueo netley-bloqueo--mini" wire:click="mountAction('quitarBloqueo', { id: {{ $b->id }} })"
+                                    title="Bloqueado {{ $b->desde }}–{{ $b->hasta }} · {{ $b->personal?->nombre_completo }} · {{ $b->motivo }} (clic para quitar)">
+                                    ⛔ {{ $b->desde }}–{{ $b->hasta }} {{ $b->motivo }}
+                                </button>
+                            @endforeach
                             @foreach ($dia['citas'] as $cita)
                                 @php $info = $pintarCita($cita); @endphp
                                 <a
@@ -127,6 +133,13 @@
                             {{ $dia['fecha']->translatedFormat('D d') }}
                         </div>
 
+                        @foreach ($dia['bloqueos'] as $b)
+                            <button type="button" class="netley-bloqueo" wire:click="mountAction('quitarBloqueo', { id: {{ $b->id }} })" title="Clic para quitar">
+                                <div style="font-weight:600;">⛔ {{ $b->desde }}–{{ $b->hasta }}</div>
+                                <div>{{ $b->motivo }}</div>
+                                <div style="opacity:.75;">{{ $b->personal?->nombre_completo }}</div>
+                            </button>
+                        @endforeach
                         @forelse ($dia['citas'] as $cita)
                             @php $info = $pintarCita($cita); @endphp
                             <a
@@ -140,7 +153,9 @@
                                 @endif
                             </a>
                         @empty
-                            <div style="font-size:11px;color:#9ca3af;">—</div>
+                            @if ($dia['bloqueos']->isEmpty())
+                                <div style="font-size:11px;color:#9ca3af;">—</div>
+                            @endif
                         @endforelse
                     </div>
                 @endforeach
@@ -148,6 +163,18 @@
         </div>
     @else
         <div style="border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
+            @foreach ($this->bloqueosDelDia as $b)
+                <div class="netley-bloqueo-dia">
+                    <div style="width:110px;font-size:14px;font-weight:700;flex-shrink:0;">⛔ {{ $b->desde }}–{{ $b->hasta }}</div>
+                    <div style="flex-grow:1;">
+                        <div style="font-size:14px;font-weight:600;">Horario bloqueado · {{ $b->motivo }}</div>
+                        <div style="font-size:12px;opacity:.8;">{{ $b->personal?->nombre_completo }}</div>
+                    </div>
+                    @if ($b->puedeQuitar(auth()->user()))
+                        <x-filament::button size="xs" color="gray" icon="heroicon-m-x-mark" wire:click="mountAction('quitarBloqueo', { id: {{ $b->id }} })">Quitar</x-filament::button>
+                    @endif
+                </div>
+            @endforeach
             @forelse ($this->citasDelDia as $cita)
                 @php $info = $pintarCita($cita); @endphp
                 <a
@@ -171,9 +198,11 @@
                     </span>
                 </a>
             @empty
-                <div style="padding:24px;text-align:center;color:#9ca3af;font-size:13px;">
-                    No hay citas agendadas este día.
-                </div>
+                @if ($this->bloqueosDelDia->isEmpty())
+                    <div style="padding:24px;text-align:center;color:#9ca3af;font-size:13px;">
+                        No hay citas agendadas este día.
+                    </div>
+                @endif
             @endforelse
         </div>
     @endif

@@ -53,8 +53,15 @@ class ReagendarCitaAction
             ->modalSubmitActionLabel('Guardar')
             ->modalCancelAction(false)
             ->modalSubmitAction(fn (Action $action): Action => $action->extraAttributes(['data-enter-submit' => 'true']))
-            ->action(function (Consulta $record, array $arguments, array $data): void {
+            ->action(function (Consulta $record, array $arguments, array $data, Action $action): void {
                 $cita = $record->citas()->findOrFail($arguments['cita']);
+
+                // 30 min por cita: el nuevo horario no puede cruzarse con otra cita de sus abogados.
+                $personal = $cita->personal()->pluck('personal.id')->all();
+                if ($motivo = \App\Support\ChoqueCitas::conflicto($personal, $data['fecha'], $data['hora'], $cita->getKey())) {
+                    Notification::make()->title('Horario no disponible')->body($motivo)->danger()->persistent()->send();
+                    $action->halt();
+                }
 
                 $cita->update([
                     'fecha' => $data['fecha'],

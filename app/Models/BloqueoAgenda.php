@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * Horario bloqueado en la agenda de una persona del personal: en ese rango
+ * no se le pueden agendar citas (ver App\Support\ChoqueCitas).
+ */
+class BloqueoAgenda extends Model
+{
+    protected $table = 'bloqueos_agenda';
+
+    protected $fillable = [
+        'personal_id',
+        'fecha',
+        'hora_desde',
+        'hora_hasta',
+        'motivo',
+        'registrado_por',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'fecha' => 'date',
+        ];
+    }
+
+    public function personal(): BelongsTo
+    {
+        return $this->belongsTo(Personal::class);
+    }
+
+    public function getDesdeAttribute(): string
+    {
+        return substr((string) $this->hora_desde, 0, 5);
+    }
+
+    public function getHastaAttribute(): string
+    {
+        return substr((string) $this->hora_hasta, 0, 5);
+    }
+
+    /** Quien lo registró, el mismo de la agenda o un administrador puede quitarlo. */
+    public function puedeQuitar(?User $usuario): bool
+    {
+        return $usuario !== null && ($usuario->isAdmin()
+            || (int) $usuario->personal_id === (int) $this->personal_id
+            || (int) $usuario->id === (int) $this->registrado_por);
+    }
+}

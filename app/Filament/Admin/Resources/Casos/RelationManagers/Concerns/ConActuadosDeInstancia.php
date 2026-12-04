@@ -39,8 +39,41 @@ trait ConActuadosDeInstancia
     protected function conActuados(Table $table): Table
     {
         return $table
+            // Título: en lugar de "Juzgados" / "Fiscalías" / "Otras…", la
+            // instancia del caso con sus datos (ej. "Juzgado Público Civil y
+            // Comercial 8° - La Paz — caso 202199001 · Juez: … · Secretaria: …").
+            ->heading(fn () => $this->tituloInstancia())
             ->content(fn (): View => $this->vistaCombinada())
             ->emptyState(fn (): View => $this->vistaCombinada());
+    }
+
+    /**
+     * La instancia vigente (o la última registrada) con sus datos, sin
+     * "Estado"; si el caso no tiene ninguna, el título de siempre.
+     */
+    protected function instanciaPrincipal(): ?Model
+    {
+        $registros = $this->getOwnerRecord()->{static::getRelationshipName()}()->get();
+
+        return $registros->first(fn (Model $r) => (bool) ($r->vigente ?? false)) ?? $registros->sortByDesc($registros->first()?->getKeyName() ?? 'id')->first();
+    }
+
+    protected function tituloInstancia(): string|\Illuminate\Support\HtmlString
+    {
+        $registro = $this->instanciaPrincipal();
+
+        if (! $registro) {
+            return static::getTitle($this->getOwnerRecord(), $this->getPageClass());
+        }
+
+        $datos = collect(static::detallesInstancia($registro))
+            ->except('Estado')
+            ->map(fn (string $valor, string $etiqueta) => '<span class="netley-inst-dato"><span>'.e($etiqueta).':</span> '.e($valor).'</span>')
+            ->implode('');
+
+        return new \Illuminate\Support\HtmlString(
+            '<span class="netley-inst-titulo"><strong>'.e(static::etiquetaInstancia($registro)).'</strong>'.$datos.'</span>'
+        );
     }
 
     protected function vistaCombinada(): View
@@ -57,17 +90,22 @@ trait ConActuadosDeInstancia
 
         $usados = [];
         $grupos = [];
+        $principal = $this->instanciaPrincipal();
 
         foreach ($this->getTableRecords() as $registro) {
+            $esPrincipal = $principal && $registro->getKey() === $principal->getKey();
+
             $etiqueta = static::etiquetaInstancia($registro);
             $suyos = $actuados->filter(fn (ActuadoCaso $a) => trim((string) $a->instancia) === $etiqueta);
             $usados = [...$usados, ...$suyos->modelKeys()];
 
             $grupos[] = [
                 'clave' => 'reg-'.$registro->getKey(),
+                'cabecera' => ! $esPrincipal,
                 'titulo' => $etiqueta,
                 'detalles' => static::detallesInstancia($registro),
-                'acciones' => $this->accionesDe($registro),
+                // Sin botones Ver / Editar / Borrar (a pedido); los datos se editan en Datos del proceso.
+                'acciones' => [],
                 'actuados' => $suyos->values(),
             ];
         }
@@ -77,6 +115,7 @@ trait ConActuadosDeInstancia
         if ($sueltos->isNotEmpty()) {
             $grupos[] = [
                 'clave' => 'sueltos',
+                'cabecera' => true,
                 'titulo' => $grupos === [] ? ActuadoCaso::INSTANCIAS[$tipo] : 'Otros actuados de '.mb_strtolower(ActuadoCaso::INSTANCIAS[$tipo]),
                 'detalles' => [],
                 'acciones' => [],

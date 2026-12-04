@@ -111,6 +111,7 @@ class AgendaCalendario extends Page
     protected function getHeaderActions(): array
     {
         return [
+            \App\Filament\Admin\Support\BloquearHorario::action(),
             Action::make('imprimir')
                 ->label('Imprimir')
                 ->icon('heroicon-o-printer')
@@ -190,6 +191,31 @@ class AgendaCalendario extends Page
         $this->fecha = now()->toDateString();
     }
 
+    /** "Quitar" en un horario bloqueado del calendario. */
+    public function quitarBloqueoAction(): Action
+    {
+        return \App\Filament\Admin\Support\BloquearHorario::quitarAction();
+    }
+
+    /**
+     * Horarios bloqueados entre dos fechas, por día (mismo filtro de abogado
+     * que las citas; un abogado solo ve los suyos).
+     *
+     * @return Collection<string, Collection<int, \App\Models\BloqueoAgenda>>
+     */
+    protected function bloqueosEntre(string $desde, string $hasta): Collection
+    {
+        $soloDe = $this->personalId ?? \App\Support\AlcancePersonal::abogado();
+
+        return \App\Models\BloqueoAgenda::query()
+            ->whereBetween('fecha', [$desde, $hasta])
+            ->when($soloDe, fn ($q) => $q->where('personal_id', $soloDe))
+            ->with('personal:id,nombres,ap_paterno')
+            ->orderBy('hora_desde')
+            ->get()
+            ->groupBy(fn ($b) => $b->fecha->toDateString());
+    }
+
     protected function citasQuery(): Builder
     {
         // Un abogado solo ve sus propias citas.
@@ -221,6 +247,7 @@ class AgendaCalendario extends Page
             ->orderBy('hora')
             ->get()
             ->groupBy(fn (Cita $cita) => $cita->fecha->toDateString());
+        $bloqueos = $this->bloqueosEntre($inicioCalendario->toDateString(), $finCalendario->toDateString());
 
         $semanas = [];
         $cursor = $inicioCalendario->copy();
@@ -236,6 +263,7 @@ class AgendaCalendario extends Page
                     'enMes' => $cursor->month === $inicioMes->month,
                     'esHoy' => $cursor->isToday(),
                     'citas' => $citas->get($clave, collect()),
+                    'bloqueos' => $bloqueos->get($clave, collect()),
                 ];
 
                 $cursor->addDay();
@@ -260,6 +288,7 @@ class AgendaCalendario extends Page
             ->orderBy('hora')
             ->get()
             ->groupBy(fn (Cita $cita) => $cita->fecha->toDateString());
+        $bloqueos = $this->bloqueosEntre($inicio->toDateString(), $fin->toDateString());
 
         $dias = [];
         $cursor = $inicio->copy();
@@ -269,6 +298,7 @@ class AgendaCalendario extends Page
                 'fecha' => $cursor->copy(),
                 'esHoy' => $cursor->isToday(),
                 'citas' => $citas->get($cursor->toDateString(), collect()),
+                'bloqueos' => $bloqueos->get($cursor->toDateString(), collect()),
             ];
 
             $cursor->addDay();
@@ -283,6 +313,11 @@ class AgendaCalendario extends Page
             ->whereDate('fecha', $this->fecha)
             ->orderBy('hora')
             ->get();
+    }
+
+    public function getBloqueosDelDiaProperty(): Collection
+    {
+        return $this->bloqueosEntre($this->fecha, $this->fecha)->get($this->fecha, collect());
     }
 
     public function getTituloProperty(): string
