@@ -178,7 +178,10 @@ class SeguimientoProceso
             // Cerrar pregunta antes (ver casos/confirmar-guardar.blade.php).
             ->closeModalByClickingAway(false)
             ->closeModalByEscaping(false)
-            ->modalCancelAction(fn (\Filament\Actions\Action $a) => $a->extraAttributes(['data-confirmar-cancelar' => 'true']))
+            // El parámetro debe llamarse $action (el botón Cancelar); con otro
+            // nombre Filament inyecta la acción principal y en lugar de
+            // "Cancelar" aparecía un segundo botón "Registrar actuados".
+            ->modalCancelAction(fn (\Filament\Actions\Action $action) => $action->extraAttributes(['data-confirmar-cancelar' => 'true']))
             ->modalCancelActionLabel('Cancelar')
             // Guardar pide confirmación; "Sí" envía el formulario. Con Enter
             // los campos avanzan hasta Guardar y otro Enter confirma.
@@ -226,12 +229,12 @@ class SeguimientoProceso
                 ->schema([
                     self::selectActuado(),
                     TextInput::make('detalle')->maxLength(500)->extraInputAttributes(self::ENTER_CAMPO),
-                    DatePicker::make('fecha')->extraInputAttributes(self::ENTER_CAMPO),
-                    TimePicker::make('hora')->seconds(false)->extraInputAttributes(self::ENTER_CAMPO),
+                    DatePicker::make('fecha')->default(fn () => today()->toDateString())->extraInputAttributes(self::ENTER_CAMPO),
+                    TimePicker::make('hora')->seconds(false)->default(fn () => now()->format('H:i'))->extraInputAttributes(self::ENTER_CAMPO),
                     Toggle::make('alarma')->onColor('danger'),
                     self::selectResponsable($caso),
                 ])
-                ->default(fn () => [['tipo' => 'Seguimiento', 'detalle' => null, 'alarma' => false, 'personal_id' => self::personalPorDefecto($caso)]])
+                ->default(fn () => [['tipo' => 'Seguimiento', 'detalle' => null, 'fecha' => today()->toDateString(), 'hora' => now()->format('H:i'), 'alarma' => false, 'personal_id' => self::personalPorDefecto($caso)]])
                 ->minItems(1)
                 ->itemNumbers()
                 ->reorderable(false)

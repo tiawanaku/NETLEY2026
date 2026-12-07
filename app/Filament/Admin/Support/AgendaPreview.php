@@ -2,6 +2,7 @@
 
 namespace App\Filament\Admin\Support;
 
+use App\Models\BloqueoAgenda;
 use App\Models\Cita;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -9,8 +10,9 @@ use Illuminate\Support\HtmlString;
 
 /**
  * Mini-calendario dinámico (mes/semana/día, navegable con flechas) con las
- * citas ya programadas del personal seleccionado, para evitar sobreponer
- * horarios al agendar una nueva cita. Compartida entre las acciones
+ * citas ya programadas del personal seleccionado y sus horarios bloqueados
+ * (Agenda › Bloquear horario, en gris), para evitar sobreponer horarios al
+ * agendar una nueva cita. Compartida entre las acciones
  * "Agendar" de Consultas y Casos.
  *
  * La navegación y el cambio de vista ocurren 100% en el cliente (Alpine),
@@ -52,6 +54,25 @@ class AgendaPreview
                 ];
             })->values())
             ->all();
+
+        // Horarios bloqueados de esos abogados: en gris, junto a las citas del día.
+        BloqueoAgenda::query()
+            ->whereIn('personal_id', $personalIds)
+            ->whereBetween('fecha', [$desde->toDateString(), $hasta->toDateString()])
+            ->with('personal:id,nombres,ap_paterno')
+            ->get()
+            ->each(function (BloqueoAgenda $b) use (&$citasPorDia): void {
+                $dia = $b->fecha->toDateString();
+                $citasPorDia[$dia] = collect($citasPorDia[$dia] ?? [])
+                    ->push([
+                        'hora' => $b->desde.'–'.$b->hasta,
+                        'nombres' => trim(($b->personal?->nombres ?? '').' '.($b->personal?->ap_paterno ?? '')),
+                        'bloqueo' => true,
+                        'motivo' => $b->motivo,
+                    ])
+                    ->sortBy('hora')
+                    ->values();
+            });
 
         return new HtmlString(view('filament.admin.consultas.agenda-preview', [
             'citasPorDia' => $citasPorDia,

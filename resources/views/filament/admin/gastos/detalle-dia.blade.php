@@ -29,7 +29,7 @@
         </tbody>
         <tfoot>
             <tr>
-                <td colspan="4" style="text-align:right;font-weight:600">Ingresos {{ $bs($ingresos) }} · Gastos {{ $bs(-$gastos) }} · Saldo</td>
+                <td colspan="4" style="text-align:right;font-weight:600">Total</td>
                 <td colspan="3" style="font-weight:700">{{ $bs($ingresos - $gastos) }}</td>
             </tr>
         </tfoot>

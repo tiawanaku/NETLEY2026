@@ -98,6 +98,17 @@
             input.dispatchEvent(new Event('input', { bubbles: true }));
             input.dispatchEvent(new Event('change', { bubbles: true }));
         },
+        // Cita: rojo. Horario bloqueado (Agenda › Bloquear horario): gris rayado.
+        estilo(item) {
+            return item.bloqueo
+                ? 'background:repeating-linear-gradient(135deg,#f3f4f6 0 4px,#e5e7eb 4px 8px);border:1px solid #9ca3af;color:#374151;'
+                : 'background:#fee2e2;border:1px solid #fca5a5;';
+        },
+        detalle(item) {
+            return item.bloqueo
+                ? 'Bloqueado ' + item.hora + ' — ' + item.nombres + (item.motivo ? ' (' + item.motivo + ')' : '')
+                : item.hora + ' — ' + item.nombres;
+        },
         irAlDia(clave) {
             this.anchor = clave;
             this.vista = 'dia';
@@ -140,9 +151,9 @@
                     <div :style="'font-size:11px;font-weight:' + (dia.esHoy ? '700' : '600') + ';color:' + (dia.esHoy ? '#2563eb' : '#374151') + ';margin-bottom:2px;'" x-text="dia.numero"></div>
                     <template x-for="item in dia.citas" :key="item.hora + item.nombres">
                         <div
-                            style="font-size:9px;line-height:1.25;background:#fee2e2;border:1px solid #fca5a5;border-radius:3px;padding:1px 3px;margin-bottom:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
-                            :title="item.hora + ' — ' + item.nombres"
-                            x-text="item.hora + ' ' + item.nombres"
+                            :style="'font-size:9px;line-height:1.25;border-radius:3px;padding:1px 3px;margin-bottom:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' + estilo(item)"
+                            :title="detalle(item)"
+                            x-text="item.hora + ' ' + (item.bloqueo ? 'Bloqueado' : item.nombres)"
                         ></div>
                     </template>
                 </div>
@@ -161,9 +172,9 @@
                 >
                     <div :style="'font-size:11px;font-weight:' + (dia.esHoy ? '700' : '600') + ';color:' + (dia.esHoy ? '#2563eb' : '#374151') + ';margin-bottom:4px;text-transform:capitalize;'" x-text="dia.etiqueta"></div>
                     <template x-for="item in dia.citas" :key="item.hora + item.nombres">
-                        <div style="font-size:10px;line-height:1.3;background:#fee2e2;border:1px solid #fca5a5;border-radius:4px;padding:2px 4px;margin-bottom:2px;">
+                        <div :style="'font-size:10px;line-height:1.3;border-radius:4px;padding:2px 4px;margin-bottom:2px;' + estilo(item)" :title="detalle(item)">
                             <div style="font-weight:600;" x-text="item.hora"></div>
-                            <div x-text="item.nombres"></div>
+                            <div x-text="item.bloqueo ? 'Bloqueado · ' + item.nombres : item.nombres"></div>
                         </div>
                     </template>
                     <div x-show="dia.citas.length === 0" style="font-size:10px;color:#9ca3af;">—</div>
@@ -174,13 +185,13 @@
 
     <div x-show="vista === 'dia'" style="border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
         <template x-for="item in diaActual().citas" :key="item.hora + item.nombres">
-            <div style="display:flex;gap:12px;padding:8px 12px;border-bottom:1px solid #f3f4f6;font-size:12px;">
-                <div style="width:46px;font-weight:700;color:#991b1b;flex-shrink:0;" x-text="item.hora"></div>
-                <div x-text="item.nombres"></div>
+            <div :style="'display:flex;gap:12px;padding:8px 12px;border-bottom:1px solid #f3f4f6;font-size:12px;' + (item.bloqueo ? 'background:#f3f4f6;' : '')">
+                <div :style="'min-width:46px;font-weight:700;flex-shrink:0;color:' + (item.bloqueo ? '#4b5563' : '#991b1b') + ';'" x-text="item.hora"></div>
+                <div x-text="item.bloqueo ? 'Horario bloqueado · ' + item.nombres + (item.motivo ? ' (' + item.motivo + ')' : '') : item.nombres"></div>
             </div>
         </template>
         <div x-show="diaActual().citas.length === 0" style="padding:14px;text-align:center;color:#9ca3af;font-size:12px;">
-            No hay citas agendadas este día.
+            No hay citas ni horarios bloqueados este día.
         </div>
     </div>
 </div>

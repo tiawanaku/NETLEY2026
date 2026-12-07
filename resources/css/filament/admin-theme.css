@@ -1116,8 +1116,21 @@
 .netley-esc-resultado strong { font-size: 1.2rem; line-height: 1.1; }
 .netley-esc-resultado span { font-size: .72rem; font-weight: 600; }
 .dark .netley-esc-cerrados { background: rgb(24 24 27); border-color: rgb(255 255 255 / .1); }
+/* Casos cerrados también es botón: abre la lista; cada cuadrito la filtra. */
+.netley-esc-cerrados { cursor: pointer; transition: border-color .12s, box-shadow .12s; }
+.netley-esc-cerrados:hover { border-color: rgb(35 63 148 / .5); box-shadow: 0 4px 10px rgb(0 0 0 / .07); }
+.netley-esc-resultado { background: transparent; cursor: pointer; transition: background .12s, border-color .12s; }
+.netley-esc-resultado:hover { border-color: rgb(35 63 148 / .5); background: rgb(35 63 148 / .05); }
+.netley-esc-cerrados.is-activa { border-color: rgb(35 63 148); background: rgb(35 63 148); box-shadow: 0 4px 12px rgb(35 63 148 / .3); }
+.netley-esc-cerrados.is-activa .netley-esc-titulo, .netley-esc-cerrados.is-activa .netley-esc-numero { color: #fff; }
+.netley-esc-cerrados.is-activa .netley-esc-icono { background: rgb(255 255 255 / .18); color: #fff; }
+.netley-esc-cerrados.is-activa .netley-esc-resultado { border-color: rgb(255 255 255 / .25); color: rgb(255 255 255 / .9); }
+.netley-esc-cerrados.is-activa .netley-esc-resultado-icono { color: rgb(255 255 255 / .7); }
+.netley-esc-cerrados.is-activa .netley-esc-resultado:hover { background: rgb(255 255 255 / .12); }
+.netley-esc-cerrados.is-activa .netley-esc-resultado.is-elegida { background: rgb(255 255 255 / .22); border-color: rgb(255 255 255 / .6); color: #fff; }
 /* Escritorio: cada tarjeta lleva su detalle dentro (vencidos, por vencer, …); cada línea filtra la lista. */
 .netley-esc-tarjetas { align-items: stretch; }
+@media (min-width: 64rem) { .netley-esc-tarjetas { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
 .netley-esc-tarjeta { flex-direction: column; align-items: stretch; gap: .6rem; }
 .netley-esc-tarjeta-cabeza { display: flex; align-items: center; gap: .75rem; }
 .netley-esc-sub { display: flex; flex-direction: column; gap: .15rem; padding-top: .5rem; border-top: 1px solid rgb(229 231 235); }

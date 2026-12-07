@@ -29,8 +29,9 @@
     </form>
 </div>
 
-{{-- Casos cerrados: total y, debajo, por resultado del informe de cierre. --}}
-<div class="netley-esc-cerrados">
+{{-- Casos cerrados: total y, debajo, por resultado del informe de cierre. Pulsar la tarjeta abre su lista; cada cuadrito la filtra. --}}
+<div role="button" tabindex="0" wire:click="elegir('cerrados')" wire:keydown.enter="elegir('cerrados')" title="Casos cerrados"
+    @class(['netley-esc-cerrados', 'is-activa' => $this->panel === 'cerrados'])>
     <div class="netley-esc-cerrados-total">
         <span class="netley-esc-icono">@svg('heroicon-o-archive-box', '', ['style' => 'width:1.4rem;height:1.4rem'])</span>
         <span class="netley-esc-texto">
@@ -40,11 +41,12 @@
     </div>
     <div class="netley-esc-cerrados-detalle">
         @foreach ([['ganados', 'Ganados', 'heroicon-o-trophy'], ['perdidos', 'Perdidos', 'heroicon-o-x-circle'], ['conciliados', 'Conciliados', 'heroicon-o-scale'], ['abandonados', 'Abandonados', 'heroicon-o-archive-box-x-mark']] as [$k, $etiqueta, $icono])
-            <div class="netley-esc-resultado">
+            <button type="button" wire:click.stop="elegirFiltro('cerrados', '{{ $k }}')" title="Ver solo {{ mb_strtolower($etiqueta) }}"
+                @class(['netley-esc-resultado', 'is-elegida' => $this->panel === 'cerrados' && $this->filtro === $k])>
                 <span class="netley-esc-resultado-icono">@svg($icono, '', ['style' => 'width:1rem;height:1rem'])</span>
                 <strong>{{ $cerrados[$k] }}</strong>
                 <span>{{ $etiqueta }}</span>
-            </div>
+            </button>
         @endforeach
     </div>
 </div>

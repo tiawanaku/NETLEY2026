@@ -309,12 +309,18 @@ class RegistrarGastos extends Page implements HasTable
             ->selectRaw("coalesce(sum(case when tipo = 'gasto' then -monto else monto end), 0)")
             ->whereColumn('gastos_judiciales.cliente_id', 'clientes.id');
 
+        // Totales de ingresos (caja chica) y de gastos del cliente (Ver gastos).
+        $suma = fn (string $tipo) => GastoJudicial::query()
+            ->selectRaw('coalesce(sum(monto), 0)')
+            ->whereColumn('gastos_judiciales.cliente_id', 'clientes.id')
+            ->where('tipo', $tipo);
+
         // Cantidad de procesos a los que se les puede registrar gastos (activos, no de costas).
         $procesos = self::casosElegibles()->selectRaw('count(*)')->whereColumn('casos.cliente_id', 'clientes.id');
 
         return $table
             ->query($this->consultaClientes()
-                ->addSelect(['clientes.*', 'saldo_gastos' => $saldo, 'cantidad_procesos' => $procesos])
+                ->addSelect(['clientes.*', 'saldo_gastos' => $saldo, 'cantidad_procesos' => $procesos, 'ingresos_gastos' => $suma('caja_chica'), 'gastos_total' => $suma('gasto')])
                 ->with(['casos' => fn ($q) => $q->where('estado', EstadoCaso::Activo)->whereNull('caso_origen_id')->with('delito')]))
             // Buscar un número: el cliente con ese ID cliente exacto va primero.
             // Búsqueda con el selector "buscar por" (Todos, ID cliente, Nombre,
@@ -340,6 +346,18 @@ class RegistrarGastos extends Page implements HasTable
                     ->color('primary')
                     ->sortable()
                     ->visible(fn () => ! $this->soloLectura()),
+                TextColumn::make('ingresos_gastos')
+                    ->label('Ingresos (+)')
+                    ->formatStateUsing(fn ($state) => self::bs((float) $state))
+                    ->color('success')
+                    ->sortable()
+                    ->visible(fn () => $this->soloLectura()),
+                TextColumn::make('gastos_total')
+                    ->label('Gastos (−)')
+                    ->formatStateUsing(fn ($state) => self::bs(-(float) $state))
+                    ->color('danger')
+                    ->sortable()
+                    ->visible(fn () => $this->soloLectura()),
                 TextColumn::make('saldo_gastos')
                     ->label('Saldo gastos')
                     ->formatStateUsing(fn ($state) => self::bs((float) $state))

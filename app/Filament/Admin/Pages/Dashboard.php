@@ -15,6 +15,7 @@ use App\Models\Cliente;
 use App\Models\PlanPago;
 use App\Support\AlcancePersonal;
 use App\Support\BusquedaClientes;
+use Filament\Actions\Action;
 use Filament\Pages\Dashboard as BaseDashboard;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\View;
@@ -50,21 +51,21 @@ class Dashboard extends BaseDashboard implements HasTable
 
     /** [clave => [texto, tono, explicación]] — tono: peligro | aviso | normal */
     public const DETALLES = [
-        'agendados' => ['hoy' => ['Hoy', 'aviso', 'Citas de hoy'], 'proximos' => ['Próx. 7 días', 'normal', 'Citas de mañana a 7 días'], 'despues' => ['Más adelante', 'normal', 'Citas después de 7 días']],
-        'casos' => ['vencidos' => ['Vencidos', 'peligro', 'Fecha fin ya pasada'], 'por_vencer' => ['Por vencer', 'aviso', 'Fecha fin en los próximos 15 días'], 'al_dia' => ['Al día', 'normal', 'Fecha fin en más de 15 días']],
+        'casos' => ['vencidos' => ['Vencidos', 'peligro', 'Fecha fin ya pasada'], 'por_vencer' => ['Por vencer', 'aviso', 'Fecha fin en los próximos 15 días']],
         'pagos' => ['vencidos' => ['Vencidos', 'peligro', 'Cuotas atrasadas'], 'hoy' => ['Vencen hoy', 'aviso', 'Cuotas que vencen hoy'], 'por_vencer' => ['Por vencer', 'normal', 'Cuotas que vencen en los próximos 7 días']],
-        'documentos' => ['vencidos' => ['Caso vencido', 'peligro', 'El caso ya pasó su fecha fin'], 'por_vencer' => ['Caso por vencer', 'aviso', 'El caso vence en los próximos 15 días']],
-        'requerimientos' => ['atrasados' => ['Atrasados', 'peligro', 'Pendientes de días anteriores'], 'manana' => ['Para mañana', 'normal', 'Pendientes para mañana']],
-        'agenda' => ['hoy' => ['Hoy', 'aviso', 'Citas de hoy'], 'manana' => ['Mañana', 'normal', 'Citas de mañana'], 'semana' => ['Resto de semana', 'normal', 'Citas de pasado mañana a 7 días']],
     ];
 
+    /** Cuadritos de "Casos cerrados": filtro => resultado del informe de cierre. */
+    public const RESULTADOS_CIERRE = ['ganados' => 'se_gano_proceso', 'perdidos' => 'se_perdio_proceso', 'conciliados' => 'transaccion', 'abandonados' => 'abandono'];
+
     public const PANELES = [
-        'agendados' => ['Agendados', 'heroicon-o-calendar-days', 'Consultas con cita agendada, de hoy en adelante'],
+        'agendados' => ['Agendados', 'heroicon-o-calendar-days', 'Consultas con cita agendada para hoy'],
+        'clientes' => ['Clientes ejecutivos', 'heroicon-o-user-group', 'Clientes con casos activos'],
         'casos' => ['Casos', 'heroicon-o-briefcase', 'Casos activos'],
         'pagos' => ['Pagos', 'heroicon-o-banknotes', 'Cuotas atrasadas y que vencen en los próximos 7 días'],
         'documentos' => ['Documentos faltantes', 'heroicon-o-document-arrow-up', 'Casos con documentos por subir'],
         'requerimientos' => ['Requerimientos de hoy', 'heroicon-o-clipboard-document-check', 'Actuados a realizar hoy'],
-        'agenda' => ['Mi agenda', 'heroicon-o-clock', 'Citas de hoy y de los próximos 7 días'],
+        'agenda' => ['Mi agenda', 'heroicon-o-clock', 'Citas de hoy'],
     ];
 
     public function getTitle(): string
@@ -87,7 +88,7 @@ class Dashboard extends BaseDashboard implements HasTable
     /** Pulsar un detalle: filtra la lista; pulsarlo otra vez lo quita. */
     public function elegirFiltro(string $panel, string $filtro): void
     {
-        if (! isset(self::DETALLES[$panel][$filtro])) {
+        if (! isset(self::DETALLES[$panel][$filtro]) && ! ($panel === 'cerrados' && isset(self::RESULTADOS_CIERRE[$filtro]))) {
             return;
         }
 
@@ -97,7 +98,7 @@ class Dashboard extends BaseDashboard implements HasTable
 
     public function elegir(string $panel): void
     {
-        $this->panel = $this->panel === $panel || ! array_key_exists($panel, self::PANELES) ? 'clientes' : $panel;
+        $this->panel = $this->panel === $panel || ! (array_key_exists($panel, self::PANELES) || $panel === 'cerrados') ? 'clientes' : $panel;
         // La tabla cambia de registros y columnas: se rearma desde cero.
         $this->redirect(static::getUrl($this->panel === 'clientes' ? [] : ['ver' => $this->panel]), navigate: true);
     }
@@ -145,9 +146,12 @@ class Dashboard extends BaseDashboard implements HasTable
         return match ($panel) {
             'agendados' => $this->citas()
                 ->whereNotNull('consulta_id')
-                ->whereDate('fecha', '>=', today())
+                ->whereDate('fecha', today())
                 ->whereHas('consulta', fn ($q) => $q->where('estado', EstadoConsulta::Agendado)),
             'casos' => $this->casosActivos(),
+            'cerrados' => Caso::query()
+                ->whereIn('estado', EstadoCaso::cerrados())
+                ->when($ids !== null, fn ($q) => $q->whereHas('personal', fn ($q2) => $q2->whereIn('personal.id', $ids))),
             'pagos' => PlanPago::query()
                 ->where('estado', EstadoCuota::Pendiente)
                 ->whereDate('fecha', '<=', today()->addDays(7))
@@ -155,7 +159,7 @@ class Dashboard extends BaseDashboard implements HasTable
                     ->when($ids !== null, fn ($q2) => $q2->whereHas('personal', fn ($q3) => $q3->whereIn('personal.id', $ids)))),
             'documentos' => $this->casosActivos()->where('documentos_pendientes', true),
             'requerimientos' => $this->requerimientos()->whereDate('fecha', today()),
-            'agenda' => $this->citas()->whereBetween('fecha', [today()->toDateString(), today()->addDays(7)->toDateString()]),
+            'agenda' => $this->citas()->whereDate('fecha', today()),
             default => Cliente::query()->whereHas('casos', fn ($q) => $q->whereNotIn('estado', EstadoCaso::cerrados())
                 ->when($ids !== null, fn ($q2) => $q2->whereHas('personal', fn ($q3) => $q3->whereIn('personal.id', $ids)))),
         };
@@ -176,27 +180,17 @@ class Dashboard extends BaseDashboard implements HasTable
     public function consultaFiltrada(string $panel, ?string $filtro): Builder
     {
         $hoy = today()->toDateString();
-        $manana = today()->addDay()->toDateString();
-        $en7 = today()->addDays(7)->toDateString();
         $en15 = today()->addDays(15)->toDateString();
-
-        if ($panel === 'requerimientos' && in_array($filtro, ['atrasados', 'manana'], true)) {
-            return $filtro === 'atrasados'
-                ? $this->requerimientos()->whereDate('fecha', '<', $hoy)
-                : $this->requerimientos()->whereDate('fecha', $manana);
-        }
 
         $q = $this->consulta($panel);
 
+        if ($panel === 'cerrados' && isset(self::RESULTADOS_CIERRE[$filtro])) {
+            return $q->whereHas('informeCierre', fn ($i) => $i->where('resultado', self::RESULTADOS_CIERRE[$filtro]));
+        }
+
         return match ($panel.'.'.$filtro) {
-            'agendados.hoy', 'agenda.hoy' => $q->whereDate('fecha', $hoy),
-            'agendados.proximos' => $q->whereDate('fecha', '>', $hoy)->whereDate('fecha', '<=', $en7),
-            'agendados.despues' => $q->whereDate('fecha', '>', $en7),
-            'agenda.manana' => $q->whereDate('fecha', $manana),
-            'agenda.semana' => $q->whereDate('fecha', '>', $manana),
-            'casos.vencidos', 'documentos.vencidos' => $q->whereNotNull('fecha_fin')->whereDate('fecha_fin', '<', $hoy),
-            'casos.por_vencer', 'documentos.por_vencer' => $q->whereBetween('fecha_fin', [$hoy, $en15]),
-            'casos.al_dia' => $q->whereDate('fecha_fin', '>', $en15),
+            'casos.vencidos' => $q->whereNotNull('fecha_fin')->whereDate('fecha_fin', '<', $hoy),
+            'casos.por_vencer' => $q->whereBetween('fecha_fin', [$hoy, $en15]),
             'pagos.vencidos' => $q->whereDate('fecha', '<', $hoy),
             'pagos.hoy' => $q->whereDate('fecha', $hoy),
             'pagos.por_vencer' => $q->whereDate('fecha', '>', $hoy),
@@ -275,7 +269,7 @@ class Dashboard extends BaseDashboard implements HasTable
 
         return match ($this->panel) {
             'agendados' => $this->aplicarBusqueda($query, $search),
-            'casos', 'documentos' => $query->where(fn (Builder $w) => $casos($w)->when($nroCaso, fn ($x) => $x->orWhere('casos.id', $nroCaso))),
+            'casos', 'documentos', 'cerrados' => $query->where(fn (Builder $w) => $casos($w)->when($nroCaso, fn ($x) => $x->orWhere('casos.id', $nroCaso))),
             'pagos', 'requerimientos' => $query->where(fn (Builder $w) => $w->whereHas('caso', $casos)->when($nroCaso, fn ($x) => $x->orWhere('caso_id', $nroCaso))),
             // Citas de clientes ejecutivos (por el caso) o de consultas (por nombre / teléfono).
             'agenda' => $query->where(fn (Builder $w) => $w->whereHas('caso', $casos)
@@ -285,6 +279,15 @@ class Dashboard extends BaseDashboard implements HasTable
                 ])))),
             default => BusquedaClientes::clientes($query, $search, $campo),
         };
+    }
+
+    /** Botón "Ver" de las listas de casos: abre la ficha del caso (en Documentos faltantes, en su pestaña). */
+    protected function botonVerCaso(): Action
+    {
+        return Action::make('ver')
+            ->label('Ver')
+            ->icon('heroicon-o-eye')
+            ->url(fn (Caso $record): string => CasoResource::getUrl('edit', ['record' => $record]).($this->panel === 'documentos' ? '?relation=1' : ''));
     }
 
     public function table(Table $table): Table
@@ -324,7 +327,26 @@ class Dashboard extends BaseDashboard implements HasTable
                     TextColumn::make('fecha_fin')->label('Fecha fin')->date('d/m/Y')->placeholder('—'),
                     TextColumn::make('alerta')->label('Alerta')->html()->state(fn (Caso $c) => IndicadoresCliente::renderCaso($c)),
                 ])
+                ->recordActions([$this->botonVerCaso()])
                 ->emptyStateHeading($this->panel === 'documentos' ? 'No hay documentos faltantes' : 'No hay casos activos'),
+            'cerrados' => $table
+                ->query($this->consultaFiltrada('cerrados', $this->filtro)->with(['cliente', 'personal', 'informeCierre']))
+                ->searchable()->searchUsing(fn (Builder $query, string $search) => $this->buscar($query, $search))
+                ->defaultSort('id', 'desc')
+                ->recordUrl(fn (Caso $c) => CasoResource::getUrl('edit', ['record' => $c]))
+                ->columns([
+                    TextColumn::make('cliente.nro_cliente')->label('ID cliente'),
+                    TextColumn::make('cliente.nombre_completo')->label('Nombre'),
+                    TextColumn::make('id')->label('Caso')->formatStateUsing(fn ($state) => 'N° '.$state),
+                    TextColumn::make('materia_legal')->label('Materia')->placeholder('—'),
+                    TextColumn::make('abogados')->label('Abogado(s)')->state(fn (Caso $c) => $abogados($c)),
+                    TextColumn::make('resultado')->label('Resultado')->badge()->color('gray')
+                        ->state(fn (Caso $c) => $c->informeCierre?->resultado_texto)->placeholder('—'),
+                    TextColumn::make('cerrado')->label('Cerrado el')
+                        ->state(fn (Caso $c) => $c->informeCierre?->created_at?->format('d/m/Y'))->placeholder('—'),
+                ])
+                ->recordActions([$this->botonVerCaso()])
+                ->emptyStateHeading('No hay casos cerrados'),
             'pagos' => $table
                 ->query($this->consultaFiltrada('pagos', $this->filtro)->with('caso.cliente'))
                 ->searchable()->searchUsing(fn (Builder $query, string $search) => $this->buscar($query, $search))
@@ -349,7 +371,6 @@ class Dashboard extends BaseDashboard implements HasTable
                 ->recordUrl(fn (ActuadoCaso $a) => CasoResource::getUrl('edit', ['record' => $a->caso_id]).'?relation=2')
                 ->columns([
                     // Atrasados / para mañana: la fecha también importa.
-                    TextColumn::make('fecha')->label('Fecha')->date('d/m/Y')->visible(fn () => filled($this->filtro)),
                     TextColumn::make('hora_corta')->label('Hora')->placeholder('—'),
                     TextColumn::make('caso.cliente.nro_cliente')->label('ID cliente'),
                     TextColumn::make('caso.cliente.nombre_completo')->label('Nombre'),

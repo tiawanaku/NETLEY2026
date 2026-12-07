@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Pages;
 
 use App\Models\Cliente;
 use App\Models\GastoJudicial;
+use Barryvdh\DomPDF\Facade\Pdf;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Schemas\Components\EmbeddedTable;
@@ -173,8 +174,6 @@ class VerGastosCliente extends RegistrarGastos
         return $table
             ->query(GastoJudicial::query()
                 ->selectRaw("MIN(gastos_judiciales.id) as id, gastos_judiciales.personal_id, gastos_judiciales.fecha,
-                    COUNT(*) as movimientos,
-                    COUNT(DISTINCT gastos_judiciales.cliente_id) as clientes,
                     SUM(CASE WHEN gastos_judiciales.tipo = 'gasto' THEN 0 ELSE gastos_judiciales.monto END) as ingresos,
                     SUM(CASE WHEN gastos_judiciales.tipo = 'gasto' THEN gastos_judiciales.monto ELSE 0 END) as gastos")
                 ->groupBy('gastos_judiciales.personal_id', 'gastos_judiciales.fecha')
@@ -183,8 +182,6 @@ class VerGastosCliente extends RegistrarGastos
             ->columns([
                 TextColumn::make('fecha')->label('Fecha')->date('d-m-Y'),
                 TextColumn::make('personal.nombre_completo')->label('Responsable')->placeholder('Sin responsable'),
-                TextColumn::make('movimientos')->label('Movimientos')->alignCenter(),
-                TextColumn::make('clientes')->label('Clientes')->alignCenter(),
                 TextColumn::make('ingresos')->label('Ingresos (+)')->formatStateUsing(fn ($state) => self::bs((float) $state))->color('success'),
                 TextColumn::make('gastos')->label('Gastos (−)')->formatStateUsing(fn ($state) => self::bs(-(float) $state))->color('danger'),
                 TextColumn::make('saldo_dia')
@@ -205,15 +202,35 @@ class VerGastosCliente extends RegistrarGastos
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Cerrar')
                     ->modalContent(fn (GastoJudicial $record) => view('filament.admin.gastos.detalle-dia', [
-                        'movimientos' => GastoJudicial::query()
-                            ->with(['cliente', 'caso'])
-                            ->whereDate('fecha', $record->fecha)
-                            ->when($record->personal_id, fn ($q, $id) => $q->where('personal_id', $id), fn ($q) => $q->whereNull('personal_id'))
-                            ->orderBy('cliente_id')->orderBy('id')
-                            ->get(),
-                    ])),
+                        'movimientos' => self::movimientosDelDia($record),
+                    ]))
+                    // Imprimir: la misma tabla del detalle, en PDF.
+                    ->extraModalFooterActions(fn (GastoJudicial $record): array => [
+                        Action::make('imprimirDetalle')
+                            ->label('Imprimir')
+                            ->icon('heroicon-o-printer')
+                            ->action(fn () => response()->streamDownload(
+                                fn () => print (Pdf::loadView('pdf.gastos-detalle-dia', [
+                                    'movimientos' => self::movimientosDelDia($record),
+                                    'fecha' => $record->fecha,
+                                    'responsable' => $record->personal?->nombre_completo ?? 'Sin responsable',
+                                ])->output()),
+                                'gastos-judiciales-'.$record->fecha?->format('Y-m-d').'.pdf'
+                            )),
+                    ]),
             ])
             ->emptyStateHeading('Sin gastos judiciales registrados');
+    }
+
+    /** Ingresos y gastos de un responsable en una fecha (fila de la vista General). */
+    protected static function movimientosDelDia(GastoJudicial $record): \Illuminate\Support\Collection
+    {
+        return GastoJudicial::query()
+            ->with(['cliente', 'caso'])
+            ->whereDate('fecha', $record->fecha)
+            ->when($record->personal_id, fn ($q, $id) => $q->where('personal_id', $id), fn ($q) => $q->whereNull('personal_id'))
+            ->orderBy('cliente_id')->orderBy('id')
+            ->get();
     }
 
     protected function getHeaderActions(): array

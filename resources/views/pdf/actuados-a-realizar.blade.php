@@ -26,17 +26,17 @@
         <table>
             <thead>
                 <tr>
-                    <th style="width:62px">Fecha</th><th style="width:34px">Hora</th><th style="width:45px">ID cliente</th><th style="width:120px">Nombre</th>
+                    <th style="width:45px">ID cliente</th><th style="width:120px">Nombre</th><th style="width:62px">Fecha</th><th style="width:34px">Hora</th>
                     <th style="width:80px">Actuado</th><th style="width:35%">Detalle</th><th style="width:85px">NUREJ</th><th style="width:90px">Responsable</th><th style="width:50px">Pendiente</th>
                 </tr>
             </thead>
             <tbody>
                 @foreach ($lista as $a)
                     <tr class="{{ $a->vencido ? 'vencido' : '' }}">
-                        <td>{{ $a->fecha?->format('d-m-Y') ?? '—' }}</td>
-                        <td>{{ $a->hora_corta ?? '' }}</td>
                         <td>{{ $a->caso?->cliente?->numero ?? $a->caso?->cliente_id }}</td>
                         <td>{{ $a->caso?->cliente?->nombre_completo }}</td>
+                        <td>{{ $a->fecha?->format('d-m-Y') ?? '—' }}</td>
+                        <td>{{ $a->hora_corta ?? '' }}</td>
                         <td>{{ $a->tipo }}</td>
                         <td>{{ $a->detalle }}</td>
                         <td>{{ \App\Filament\Admin\Pages\VerActuadosRealizar::nurej($a->caso) }}</td>

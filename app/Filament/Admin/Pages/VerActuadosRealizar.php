@@ -27,7 +27,7 @@ class VerActuadosRealizar extends Page
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedListBullet;
 
-    protected static ?string $navigationLabel = 'Ver actuados a realizar';
+    protected static ?string $navigationLabel = 'Ejecutar actuados';
 
     protected static \UnitEnum|string|null $navigationGroup = 'Seguimiento';
 
@@ -50,12 +50,12 @@ class VerActuadosRealizar extends Page
 
     public function getTitle(): string
     {
-        return 'Lista de actuados a realizar';
+        return 'Ejecutar actuados';
     }
 
     protected function migas(): array
     {
-        return [['Seguimiento'], ['Ver actuados a realizar']];
+        return [['Seguimiento'], ['Ejecutar actuados']];
     }
 
     /**
