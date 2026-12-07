@@ -16,7 +16,7 @@ class CreatePersonal extends CreateRecord
 
     protected function migas(): array
     {
-        return \App\Filament\Admin\Support\Migas::personal(null, null, 'Nuevo personal');
+        return \App\Filament\Admin\Support\Migas::personal('vigentes', null, 'Nuevo personal');
     }
 
     protected static string $resource = PersonalResource::class;

@@ -954,11 +954,11 @@
 /* Línea secundaria dentro de una celda (ej. "Proceso N° 94", "2 movimientos"). */
 .netley-lseg-sub { display: block; font-size: .72rem; font-weight: 400; color: rgb(107 114 128); }
 
-/* Barra de búsqueda con "buscar por" al borde derecho (busqueda/selector-campo):
+/* Barra de búsqueda con "buscar por" a la izquierda (busqueda/selector-campo):
    barra y selector como una sola pieza — misma altura, borde compartido y
    esquinas redondeadas solo en los extremos. */
 .netley-buscar-fila { display: flex; align-items: stretch; gap: 0; }
-.netley-buscar-fila > .fi-input-wrp:first-child { flex: 1 1 auto; min-width: 0; }
+.netley-buscar-fila > .fi-input-wrp { flex: 1 1 auto; min-width: 0; }
 .netley-buscar-por { flex: 0 0 auto; display: flex; }
 .netley-buscar-por .fi-input-wrp {
     width: 11rem;
@@ -967,15 +967,15 @@
 .dark .netley-buscar-por .fi-input-wrp { background-color: rgb(255 255 255 / .04) !important; }
 .netley-buscar-por select { font-weight: 500; cursor: pointer; }
 
-/* Barras propias (Seguimiento, Pagos). */
-.netley-buscar-fila > .fi-input-wrp:first-child { border-start-end-radius: 0; border-end-end-radius: 0; }
-.netley-buscar-fila > .netley-buscar-por .fi-input-wrp { border-start-start-radius: 0; border-end-start-radius: 0; margin-inline-start: -1px; }
+/* Barras propias (Seguimiento, Pagos): selector a la izquierda, buscador a la derecha. */
+.netley-buscar-fila > .netley-buscar-por .fi-input-wrp { border-start-end-radius: 0; border-end-end-radius: 0; }
+.netley-buscar-fila > .fi-input-wrp { border-start-start-radius: 0; border-end-start-radius: 0; margin-inline-start: -1px; }
 
-/* Barra de las tablas (Clientes, Gastos, Pagos anulados): se anula el
-   espacio que Filament deja entre la lupa y lo siguiente, y se unen. */
-.fi-ta-search-field:has(+ .netley-buscar-por) .fi-input-wrp { border-start-end-radius: 0; border-end-end-radius: 0; }
-.fi-ta-search-field + .netley-buscar-por { margin-inline-start: calc(var(--spacing, .25rem) * -4 - 1px); }
-.fi-ta-search-field + .netley-buscar-por .fi-input-wrp { border-start-start-radius: 0; border-end-start-radius: 0; }
+/* Barra de las tablas (Clientes, Gastos, Pagos anulados, Escritorio): se
+   anula el espacio que Filament deja entre las piezas y se unen. */
+.netley-buscar-por:has(+ .fi-ta-search-field) .fi-input-wrp { border-start-end-radius: 0; border-end-end-radius: 0; }
+.netley-buscar-por + .fi-ta-search-field { margin-inline-start: calc(var(--spacing, .25rem) * -4 - 1px); }
+.netley-buscar-por + .fi-ta-search-field .fi-input-wrp { border-start-start-radius: 0; border-end-start-radius: 0; }
 
 /* El borde resaltado al escribir o elegir queda por encima del vecino. */
 .netley-buscar-fila .fi-input-wrp:focus-within,
@@ -1109,11 +1109,38 @@
     background: #fff; border: 1px solid rgb(229 231 235); border-radius: .75rem; box-shadow: 0 1px 2px rgb(0 0 0 / .04); }
 .netley-esc-cerrados-total { display: flex; align-items: center; gap: .75rem; }
 .netley-esc-cerrados-detalle { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; }
-.netley-esc-resultado { display: flex; flex-direction: column; align-items: center; padding: .4rem .3rem; border-radius: .5rem; text-align: center; }
+.netley-esc-resultado { position: relative; display: flex; flex-direction: column; align-items: center; padding: .55rem .3rem .4rem; border-radius: .5rem; text-align: center;
+    border: 1px solid rgb(229 231 235); color: rgb(55 65 81); }
+.netley-esc-resultado-icono { position: absolute; top: .3rem; right: .35rem; display: inline-flex; color: rgb(107 114 128); }
+.dark .netley-esc-resultado { border-color: rgb(255 255 255 / .1); color: rgb(209 213 219); }
 .netley-esc-resultado strong { font-size: 1.2rem; line-height: 1.1; }
 .netley-esc-resultado span { font-size: .72rem; font-weight: 600; }
-.netley-esc-resultado.is-ganado { background: rgb(220 252 231); color: rgb(21 128 61); }
-.netley-esc-resultado.is-perdido { background: rgb(254 226 226); color: rgb(185 28 28); }
-.netley-esc-resultado.is-conciliado { background: rgb(219 234 254); color: rgb(29 78 216); }
-.netley-esc-resultado.is-abandonado { background: rgb(243 244 246); color: rgb(75 85 99); }
 .dark .netley-esc-cerrados { background: rgb(24 24 27); border-color: rgb(255 255 255 / .1); }
+/* Escritorio: cada tarjeta lleva su detalle dentro (vencidos, por vencer, …); cada línea filtra la lista. */
+.netley-esc-tarjetas { align-items: stretch; }
+.netley-esc-tarjeta { flex-direction: column; align-items: stretch; gap: .6rem; }
+.netley-esc-tarjeta-cabeza { display: flex; align-items: center; gap: .75rem; }
+.netley-esc-sub { display: flex; flex-direction: column; gap: .15rem; padding-top: .5rem; border-top: 1px solid rgb(229 231 235); }
+.netley-esc-sub-fila { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%;
+    padding: .2rem .45rem; border-radius: .4rem; font-size: .78rem; color: rgb(75 85 99); text-align: left; cursor: pointer; }
+.netley-esc-sub-fila strong { font-size: .85rem; color: rgb(31 41 55); }
+.netley-esc-sub-fila:hover { background: rgb(35 63 148 / .08); }
+.netley-esc-sub-fila.is-peligro, .netley-esc-sub-fila.is-peligro strong { color: rgb(185 28 28); }
+.netley-esc-sub-fila.is-aviso, .netley-esc-sub-fila.is-aviso strong { color: rgb(161 98 7); }
+.netley-esc-sub-fila.is-elegida { background: rgb(35 63 148 / .12); font-weight: 700; }
+/* Dentro de la tarjeta activa (fondo azul). */
+.netley-esc-tarjeta.is-activa .netley-esc-sub { border-top-color: rgb(255 255 255 / .25); }
+.netley-esc-tarjeta.is-activa .netley-esc-sub-fila, .netley-esc-tarjeta.is-activa .netley-esc-sub-fila strong { color: rgb(255 255 255 / .9); }
+.netley-esc-tarjeta.is-activa .netley-esc-sub-fila.is-peligro strong { color: rgb(254 202 202); }
+.netley-esc-tarjeta.is-activa .netley-esc-sub-fila.is-aviso strong { color: rgb(253 230 138); }
+.netley-esc-tarjeta.is-activa .netley-esc-sub-fila:hover { background: rgb(255 255 255 / .12); }
+.netley-esc-tarjeta.is-activa .netley-esc-sub-fila.is-elegida { background: rgb(255 255 255 / .22); color: #fff; }
+.dark .netley-esc-sub { border-top-color: rgb(255 255 255 / .1); }
+.dark .netley-esc-sub-fila { color: rgb(209 213 219); }
+.dark .netley-esc-sub-fila strong { color: #fff; }
+/* Escritorio: el buscador de la lista va a la izquierda, justo bajo el título (sin la línea de descripción). */
+.netley-escritorio .fi-ta-header-toolbar { justify-content: flex-start; padding-top: .5rem; }
+.netley-escritorio .fi-ta-header-toolbar > .fi-ta-actions:not(:has(*)) { display: none; }
+.netley-escritorio .fi-ta-header-toolbar > :nth-child(2) { margin-inline-start: 0; }
+.netley-escritorio .fi-ta-header { padding-bottom: 0; }
+.netley-escritorio .fi-ta-header-ctn .fi-ta-header + .fi-ta-header-toolbar { border-top: 0; }

@@ -72,12 +72,12 @@ class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::BODY_END,
                 fn (): HtmlString => new HtmlString('<script>'.File::get(resource_path('js/filament/enter-navigation.js')).'</script>'),
             )
-            // Selector "buscar por" al borde derecho de la barra de búsqueda de
+            // Selector "buscar por" a la izquierda de la barra de búsqueda de
             // las tablas de Clientes ejecutivos, Pagos y Gastos judiciales
             // (ver Concerns\BusquedaPorCampo y Support\BusquedaClientes).
             // Solo en las páginas que usan BusquedaPorCampo (tienen campoBusqueda).
             ->renderHook(
-                \Filament\Tables\View\TablesRenderHook::TOOLBAR_SEARCH_AFTER,
+                \Filament\Tables\View\TablesRenderHook::TOOLBAR_SEARCH_BEFORE,
                 function () {
                     $componente = \Livewire\Livewire::current();
 

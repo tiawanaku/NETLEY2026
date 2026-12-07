@@ -39,8 +39,9 @@
         </span>
     </div>
     <div class="netley-esc-cerrados-detalle">
-        @foreach ([['ganados', 'Ganados', 'is-ganado'], ['perdidos', 'Perdidos', 'is-perdido'], ['conciliados', 'Conciliados', 'is-conciliado'], ['abandonados', 'Abandonados', 'is-abandonado']] as [$k, $etiqueta, $clase])
-            <div class="netley-esc-resultado {{ $clase }}">
+        @foreach ([['ganados', 'Ganados', 'heroicon-o-trophy'], ['perdidos', 'Perdidos', 'heroicon-o-x-circle'], ['conciliados', 'Conciliados', 'heroicon-o-scale'], ['abandonados', 'Abandonados', 'heroicon-o-archive-box-x-mark']] as [$k, $etiqueta, $icono])
+            <div class="netley-esc-resultado">
+                <span class="netley-esc-resultado-icono">@svg($icono, '', ['style' => 'width:1rem;height:1rem'])</span>
                 <strong>{{ $cerrados[$k] }}</strong>
                 <span>{{ $etiqueta }}</span>
             </div>
@@ -49,16 +50,35 @@
 </div>
 </div>
 
+{{--
+    Tarjetas: pulsar la tarjeta abre su lista (otra vez: vuelve a clientes).
+    Dentro de cada una, su detalle (vencidos, por vencer, …): pulsar una
+    línea filtra la lista con eso; pulsarla otra vez quita el filtro.
+--}}
 <div class="netley-esc-tarjetas">
     @foreach (\App\Filament\Admin\Pages\Dashboard::PANELES as $clave => [$titulo, $icono, $ayuda])
-        <button type="button" wire:click="elegir('{{ $clave }}')" title="{{ $ayuda }}"
+        @php $detalle = $this->conteosDetalle($clave); @endphp
+        <div role="button" tabindex="0" wire:click="elegir('{{ $clave }}')" wire:keydown.enter="elegir('{{ $clave }}')" title="{{ $ayuda }}"
             @class(['netley-esc-tarjeta', 'is-activa' => $this->panel === $clave, 'is-alerta' => $conteos[$clave] > 0 && in_array($clave, ['pagos', 'documentos', 'requerimientos'], true)])>
-            <span class="netley-esc-icono">@svg($icono, '', ['style' => 'width:1.4rem;height:1.4rem'])</span>
-            <span class="netley-esc-texto">
-                <span class="netley-esc-titulo">{{ $titulo }}</span>
-                <strong class="netley-esc-numero">{{ $conteos[$clave] }}</strong>
-            </span>
-        </button>
+            <div class="netley-esc-tarjeta-cabeza">
+                <span class="netley-esc-icono">@svg($icono, '', ['style' => 'width:1.4rem;height:1.4rem'])</span>
+                <span class="netley-esc-texto">
+                    <span class="netley-esc-titulo">{{ $titulo }}</span>
+                    <strong class="netley-esc-numero">{{ $conteos[$clave] }}</strong>
+                </span>
+            </div>
+            @if ($detalle)
+                <div class="netley-esc-sub">
+                    @foreach (\App\Filament\Admin\Pages\Dashboard::DETALLES[$clave] as $k => [$texto, $tono, $explica])
+                        <button type="button" wire:click.stop="elegirFiltro('{{ $clave }}', '{{ $k }}')" title="{{ $explica }}"
+                            @class(['netley-esc-sub-fila', 'is-'.$tono => $detalle[$k] > 0, 'is-elegida' => $this->panel === $clave && $this->filtro === $k])>
+                            <span>{{ $texto }}</span>
+                            <strong>{{ $detalle[$k] }}</strong>
+                        </button>
+                    @endforeach
+                </div>
+            @endif
+        </div>
     @endforeach
 </div>
 

@@ -237,7 +237,10 @@ class VerAgendado extends EditRecord
      */
     protected function guardarCierre(?string $motivoSeleccionado, ?string $detalle): void
     {
-        abort_unless(auth()->user()?->puede('editar'), 403);
+        // "Cerrar consultas…" alcanza para cerrar, anular la cita o pasar a
+        // cliente ejecutivo; los datos de la ficha solo se guardan en
+        // edición (?editar=1), que exige "Editar registros" (guardarEdicion()).
+        abort_unless(auth()->user()?->puede('editar') || auth()->user()?->puede('cerrar_consultas'), 403);
 
         if (! $this->puedeCerrar()) {
             return;

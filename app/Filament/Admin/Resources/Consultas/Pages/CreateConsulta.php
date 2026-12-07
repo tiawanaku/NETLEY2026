@@ -20,7 +20,7 @@ class CreateConsulta extends CreateRecord
 
     protected function migas(): array
     {
-        return \App\Filament\Admin\Support\Migas::consultas(null, null, 'Nueva consulta');
+        return \App\Filament\Admin\Support\Migas::consultas('nuevas', null, 'Nueva consulta');
     }
 
     protected static string $resource = ConsultaResource::class;

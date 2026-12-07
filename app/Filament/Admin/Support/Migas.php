@@ -198,7 +198,8 @@ class Migas
     /** Agenda › {Calendario|Lista} › … */
     public static function agenda(string $vista, ?string $extra = null): array
     {
-        $escalones = [['Agenda', AgendaCalendario::getUrl()]];
+        // En el propio calendario (mes/semana/día) "Agenda" no enlaza: la X va al Escritorio.
+        $escalones = [['Agenda', $vista === 'lista' ? AgendaCalendario::getUrl() : null]];
 
         $escalones[] = $vista === 'lista'
             ? ['Lista', $extra ? CitaResource::getUrl('index') : null]

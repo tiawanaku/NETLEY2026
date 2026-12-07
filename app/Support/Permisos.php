@@ -36,6 +36,7 @@ class Permisos
             'municipios' => 'Municipios (catálogo)',
             'estadisticas' => 'Estadísticas',
             'sitio_web' => 'Contenido del sitio web',
+            'cerrar_consultas' => 'Cerrar consultas, anular citas y pasar a cliente ejecutivo',
             'editar' => 'Editar registros existentes',
             'eliminar' => 'Eliminar registros',
         ];

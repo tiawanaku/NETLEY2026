@@ -14,6 +14,7 @@ use App\Models\Cita;
 use App\Models\Cliente;
 use App\Models\PlanPago;
 use App\Support\AlcancePersonal;
+use App\Support\BusquedaClientes;
 use Filament\Pages\Dashboard as BaseDashboard;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\View;
@@ -36,11 +37,26 @@ use Livewire\Attributes\Url;
  */
 class Dashboard extends BaseDashboard implements HasTable
 {
+    use \App\Filament\Admin\Concerns\BusquedaPorCampo;
     use InteractsWithTable;
 
     /** clientes | agendados | casos | pagos | documentos | requerimientos | agenda */
     #[Url(as: 'ver')]
     public string $panel = 'clientes';
+
+    /** Detalle de cada tarjeta (al elegirla): filtra la lista de abajo. ?filtro=clave */
+    #[Url(as: 'filtro')]
+    public ?string $filtro = null;
+
+    /** [clave => [texto, tono, explicación]] — tono: peligro | aviso | normal */
+    public const DETALLES = [
+        'agendados' => ['hoy' => ['Hoy', 'aviso', 'Citas de hoy'], 'proximos' => ['Próx. 7 días', 'normal', 'Citas de mañana a 7 días'], 'despues' => ['Más adelante', 'normal', 'Citas después de 7 días']],
+        'casos' => ['vencidos' => ['Vencidos', 'peligro', 'Fecha fin ya pasada'], 'por_vencer' => ['Por vencer', 'aviso', 'Fecha fin en los próximos 15 días'], 'al_dia' => ['Al día', 'normal', 'Fecha fin en más de 15 días']],
+        'pagos' => ['vencidos' => ['Vencidos', 'peligro', 'Cuotas atrasadas'], 'hoy' => ['Vencen hoy', 'aviso', 'Cuotas que vencen hoy'], 'por_vencer' => ['Por vencer', 'normal', 'Cuotas que vencen en los próximos 7 días']],
+        'documentos' => ['vencidos' => ['Caso vencido', 'peligro', 'El caso ya pasó su fecha fin'], 'por_vencer' => ['Caso por vencer', 'aviso', 'El caso vence en los próximos 15 días']],
+        'requerimientos' => ['atrasados' => ['Atrasados', 'peligro', 'Pendientes de días anteriores'], 'manana' => ['Para mañana', 'normal', 'Pendientes para mañana']],
+        'agenda' => ['hoy' => ['Hoy', 'aviso', 'Citas de hoy'], 'manana' => ['Mañana', 'normal', 'Citas de mañana'], 'semana' => ['Resto de semana', 'normal', 'Citas de pasado mañana a 7 días']],
+    ];
 
     public const PANELES = [
         'agendados' => ['Agendados', 'heroicon-o-calendar-days', 'Consultas con cita agendada, de hoy en adelante'],
@@ -56,12 +72,29 @@ class Dashboard extends BaseDashboard implements HasTable
         return 'Escritorio';
     }
 
+    /** Clase propia del Escritorio (estilos del buscador de la lista). */
+    public function getPageClasses(): array
+    {
+        return [...parent::getPageClasses(), 'netley-escritorio'];
+    }
+
     public function getWidgets(): array
     {
         return [];
     }
 
     /** Pulsar una tarjeta: la abre; pulsarla otra vez vuelve a los clientes ejecutivos. */
+    /** Pulsar un detalle: filtra la lista; pulsarlo otra vez lo quita. */
+    public function elegirFiltro(string $panel, string $filtro): void
+    {
+        if (! isset(self::DETALLES[$panel][$filtro])) {
+            return;
+        }
+
+        $filtro = $this->panel === $panel && $this->filtro === $filtro ? null : $filtro;
+        $this->redirect(static::getUrl(array_filter(['ver' => $panel, 'filtro' => $filtro])), navigate: true);
+    }
+
     public function elegir(string $panel): void
     {
         $this->panel = $this->panel === $panel || ! array_key_exists($panel, self::PANELES) ? 'clientes' : $panel;
@@ -121,15 +154,62 @@ class Dashboard extends BaseDashboard implements HasTable
                 ->whereHas('caso', fn ($q) => $q->whereNotIn('estado', EstadoCaso::cerrados())
                     ->when($ids !== null, fn ($q2) => $q2->whereHas('personal', fn ($q3) => $q3->whereIn('personal.id', $ids)))),
             'documentos' => $this->casosActivos()->where('documentos_pendientes', true),
-            'requerimientos' => ActuadoCaso::query()
-                ->pendientes()
-                ->whereDate('fecha', today())
-                ->whereHas('caso', fn ($q) => $q->whereNotIn('estado', EstadoCaso::cerrados())
-                    ->when($ids !== null, fn ($q2) => $q2->whereHas('personal', fn ($q3) => $q3->whereIn('personal.id', $ids)))),
+            'requerimientos' => $this->requerimientos()->whereDate('fecha', today()),
             'agenda' => $this->citas()->whereBetween('fecha', [today()->toDateString(), today()->addDays(7)->toDateString()]),
             default => Cliente::query()->whereHas('casos', fn ($q) => $q->whereNotIn('estado', EstadoCaso::cerrados())
                 ->when($ids !== null, fn ($q2) => $q2->whereHas('personal', fn ($q3) => $q3->whereIn('personal.id', $ids)))),
         };
+    }
+
+    /** Actuados pendientes de casos activos (del abogado), de cualquier fecha. */
+    protected function requerimientos(): Builder
+    {
+        $ids = $this->ids();
+
+        return ActuadoCaso::query()
+            ->pendientes()
+            ->whereHas('caso', fn ($q) => $q->whereNotIn('estado', EstadoCaso::cerrados())
+                ->when($ids !== null, fn ($q2) => $q2->whereHas('personal', fn ($q3) => $q3->whereIn('personal.id', $ids))));
+    }
+
+    /** Consulta de la tarjeta con su detalle aplicado (null: toda la tarjeta). */
+    public function consultaFiltrada(string $panel, ?string $filtro): Builder
+    {
+        $hoy = today()->toDateString();
+        $manana = today()->addDay()->toDateString();
+        $en7 = today()->addDays(7)->toDateString();
+        $en15 = today()->addDays(15)->toDateString();
+
+        if ($panel === 'requerimientos' && in_array($filtro, ['atrasados', 'manana'], true)) {
+            return $filtro === 'atrasados'
+                ? $this->requerimientos()->whereDate('fecha', '<', $hoy)
+                : $this->requerimientos()->whereDate('fecha', $manana);
+        }
+
+        $q = $this->consulta($panel);
+
+        return match ($panel.'.'.$filtro) {
+            'agendados.hoy', 'agenda.hoy' => $q->whereDate('fecha', $hoy),
+            'agendados.proximos' => $q->whereDate('fecha', '>', $hoy)->whereDate('fecha', '<=', $en7),
+            'agendados.despues' => $q->whereDate('fecha', '>', $en7),
+            'agenda.manana' => $q->whereDate('fecha', $manana),
+            'agenda.semana' => $q->whereDate('fecha', '>', $manana),
+            'casos.vencidos', 'documentos.vencidos' => $q->whereNotNull('fecha_fin')->whereDate('fecha_fin', '<', $hoy),
+            'casos.por_vencer', 'documentos.por_vencer' => $q->whereBetween('fecha_fin', [$hoy, $en15]),
+            'casos.al_dia' => $q->whereDate('fecha_fin', '>', $en15),
+            'pagos.vencidos' => $q->whereDate('fecha', '<', $hoy),
+            'pagos.hoy' => $q->whereDate('fecha', $hoy),
+            'pagos.por_vencer' => $q->whereDate('fecha', '>', $hoy),
+            default => $q,
+        };
+    }
+
+    /** Números del detalle de una tarjeta. @return array<string, int> */
+    public function conteosDetalle(string $panel): array
+    {
+        return collect(self::DETALLES[$panel] ?? [])
+            ->map(fn ($d, string $clave) => $this->consultaFiltrada($panel, $clave)->count())
+            ->all();
     }
 
     /** Número de cada tarjeta. @return array<string, int> */
@@ -167,38 +247,77 @@ class Dashboard extends BaseDashboard implements HasTable
 
     /* ---------- La lista de abajo ---------- */
 
+    /*
+     * Buscador: el mismo del sistema (BusquedaPorCampo), con el selector
+     * "Buscar en: todos / ID cliente / Nombre / CI / Teléfono / NUREJ / CUD"
+     * al lado (ver Support\BusquedaClientes). En Agendados (consultas, aún
+     * sin cliente) los campos son Nombre y Teléfono de la consulta.
+     */
+
+    /** @return array<string, array{0: string, 1: array<int, string>}> */
+    public function camposBusqueda(): array
+    {
+        return $this->panel === 'agendados'
+            ? [
+                'nombre' => ['Nombre', ['consulta.nombres', 'consulta.ap_paterno', 'consulta.ap_materno']],
+                'telefono' => ['Teléfono', ['#consulta.telefono', '#consulta.whatsapp']],
+            ]
+            : [];
+    }
+
+    /** Aplica el texto y el campo elegido a la lista de la tarjeta actual. */
+    protected function buscar(Builder $query, string $search): Builder
+    {
+        $campo = $this->campoBusqueda;
+        // En "todos", un número también puede ser el N° de caso.
+        $nroCaso = $campo === 'todos' && preg_match('/^(?:n[°º]?|#)?\s*(\d+)$/iu', trim($search), $m) ? (int) $m[1] : null;
+        $casos = fn (Builder $c) => BusquedaClientes::casos($c, $search, $campo);
+
+        return match ($this->panel) {
+            'agendados' => $this->aplicarBusqueda($query, $search),
+            'casos', 'documentos' => $query->where(fn (Builder $w) => $casos($w)->when($nroCaso, fn ($x) => $x->orWhere('casos.id', $nroCaso))),
+            'pagos', 'requerimientos' => $query->where(fn (Builder $w) => $w->whereHas('caso', $casos)->when($nroCaso, fn ($x) => $x->orWhere('caso_id', $nroCaso))),
+            // Citas de clientes ejecutivos (por el caso) o de consultas (por nombre / teléfono).
+            'agenda' => $query->where(fn (Builder $w) => $w->whereHas('caso', $casos)
+                ->when(in_array($campo, ['todos', 'nombre', 'telefono'], true), fn ($x) => $x->orWhereHas('consulta', fn (Builder $c) => \App\Support\BusquedaGenerica::aplicar($c, $search, $campo === 'todos' ? null : $campo, [
+                    'nombre' => ['Nombre', ['nombres', 'ap_paterno', 'ap_materno']],
+                    'telefono' => ['Teléfono', ['#telefono', '#whatsapp']],
+                ])))),
+            default => BusquedaClientes::clientes($query, $search, $campo),
+        };
+    }
+
     public function table(Table $table): Table
     {
         $clienteNro = fn (?Cliente $c) => $c?->numero;
         $abogados = fn ($registro) => $registro?->personal?->map(fn ($p) => $p->nombre_completo)->implode(', ') ?: '—';
 
         $table = $table
-            ->heading(self::PANELES[$this->panel][0] ?? 'Clientes ejecutivos')
-            ->description(self::PANELES[$this->panel][2] ?? 'Clientes con al menos un caso activo')
             ->paginated([10, 25, 50])
             ->defaultPaginationPageOption(25);
 
         return match ($this->panel) {
             'agendados' => $table
-                ->query($this->consulta('agendados')->with(['consulta', 'personal']))
+                ->query($this->consultaFiltrada('agendados', $this->filtro)->with(['consulta', 'personal']))
+                ->searchable()->searchUsing(fn (Builder $query, string $search) => $this->buscar($query, $search))
                 ->defaultSort(fn (Builder $query) => $query->orderBy('fecha')->orderBy('hora'))
                 ->recordUrl(fn (Cita $c) => AgendaCalendario::urlCita($c))
                 ->columns([
                     TextColumn::make('fecha')->label('Fecha')->date('d/m/Y'),
                     TextColumn::make('hora')->label('Hora')->formatStateUsing(fn ($state) => substr((string) $state, 0, 5)),
-                    TextColumn::make('consulta.nombre_completo')->label('Nombre')->searchable(['nombres', 'ap_paterno', 'ap_materno']),
+                    TextColumn::make('consulta.nombre_completo')->label('Nombre'),
                     TextColumn::make('abogados')->label('Abogado(s)')->state(fn (Cita $c) => $abogados($c)),
                     TextColumn::make('detalle')->label('Nota')->limit(60)->placeholder('—'),
                 ])
                 ->emptyStateHeading('No hay consultas agendadas'),
             'casos', 'documentos' => $table
-                ->query($this->consulta($this->panel)->with(['cliente', 'personal', 'planesPago']))
+                ->query($this->consultaFiltrada($this->panel, $this->filtro)->with(['cliente', 'personal', 'planesPago']))
+                ->searchable()->searchUsing(fn (Builder $query, string $search) => $this->buscar($query, $search))
                 ->defaultSort('id', 'desc')
                 ->recordUrl(fn (Caso $c) => CasoResource::getUrl('edit', ['record' => $c]).($this->panel === 'documentos' ? '?relation=1' : ''))
                 ->columns([
                     TextColumn::make('cliente.nro_cliente')->label('ID cliente'),
-                    TextColumn::make('cliente.nombre_completo')->label('Nombre')
-                        ->searchable(query: fn (Builder $q, string $s) => $q->whereHas('cliente', fn ($c) => $c->where('nombres', 'like', "%$s%")->orWhere('ap_paterno', 'like', "%$s%")->orWhere('ap_materno', 'like', "%$s%"))),
+                    TextColumn::make('cliente.nombre_completo')->label('Nombre'),
                     TextColumn::make('id')->label('Caso')->formatStateUsing(fn ($state) => 'N° '.$state),
                     TextColumn::make('materia_legal')->label('Materia')->placeholder('—'),
                     TextColumn::make('abogados')->label('Abogado(s)')->state(fn (Caso $c) => $abogados($c)),
@@ -207,7 +326,8 @@ class Dashboard extends BaseDashboard implements HasTable
                 ])
                 ->emptyStateHeading($this->panel === 'documentos' ? 'No hay documentos faltantes' : 'No hay casos activos'),
             'pagos' => $table
-                ->query($this->consulta('pagos')->with('caso.cliente'))
+                ->query($this->consultaFiltrada('pagos', $this->filtro)->with('caso.cliente'))
+                ->searchable()->searchUsing(fn (Builder $query, string $search) => $this->buscar($query, $search))
                 ->defaultSort('fecha')
                 ->recordUrl(fn (PlanPago $p) => NuevoPago::getUrl(['cliente' => $p->caso?->cliente_id]))
                 ->columns([
@@ -216,18 +336,20 @@ class Dashboard extends BaseDashboard implements HasTable
                         ->state(fn (PlanPago $p) => ($d = (int) today()->diffInDays($p->fecha, false)) < 0 ? 'Atrasada '.abs($d).' día(s)' : ($d === 0 ? 'Vence hoy' : 'Vence en '.$d.' día(s)'))
                         ->color(fn (PlanPago $p) => $p->fecha->lt(today()) ? 'danger' : 'warning'),
                     TextColumn::make('caso.cliente.nro_cliente')->label('ID cliente'),
-                    TextColumn::make('caso.cliente.nombre_completo')->label('Nombre')
-                        ->searchable(query: fn (Builder $q, string $s) => $q->whereHas('caso.cliente', fn ($c) => $c->where('nombres', 'like', "%$s%")->orWhere('ap_paterno', 'like', "%$s%")->orWhere('ap_materno', 'like', "%$s%"))),
+                    TextColumn::make('caso.cliente.nombre_completo')->label('Nombre'),
                     TextColumn::make('caso_id')->label('Caso')->formatStateUsing(fn ($state) => 'N° '.$state),
                     TextColumn::make('numero')->label('Cuota')->formatStateUsing(fn ($state) => 'N° '.$state),
                     TextColumn::make('monto')->label('Monto')->formatStateUsing(fn ($state) => 'Bs. '.number_format((float) $state, 0, ',', '.')),
                 ])
                 ->emptyStateHeading('No hay cuotas atrasadas ni por vencer'),
             'requerimientos' => $table
-                ->query($this->consulta('requerimientos')->with(['caso.cliente', 'personal']))
-                ->defaultSort(fn (Builder $query) => $query->orderBy('hora'))
+                ->query($this->consultaFiltrada('requerimientos', $this->filtro)->with(['caso.cliente', 'personal']))
+                ->searchable()->searchUsing(fn (Builder $query, string $search) => $this->buscar($query, $search))
+                ->defaultSort(fn (Builder $query) => $query->orderBy('fecha')->orderBy('hora'))
                 ->recordUrl(fn (ActuadoCaso $a) => CasoResource::getUrl('edit', ['record' => $a->caso_id]).'?relation=2')
                 ->columns([
+                    // Atrasados / para mañana: la fecha también importa.
+                    TextColumn::make('fecha')->label('Fecha')->date('d/m/Y')->visible(fn () => filled($this->filtro)),
                     TextColumn::make('hora_corta')->label('Hora')->placeholder('—'),
                     TextColumn::make('caso.cliente.nro_cliente')->label('ID cliente'),
                     TextColumn::make('caso.cliente.nombre_completo')->label('Nombre'),
@@ -238,7 +360,8 @@ class Dashboard extends BaseDashboard implements HasTable
                 ])
                 ->emptyStateHeading('No hay requerimientos para hoy'),
             'agenda' => $table
-                ->query($this->consulta('agenda')->with(['consulta', 'caso.cliente', 'personal']))
+                ->query($this->consultaFiltrada('agenda', $this->filtro)->with(['consulta', 'caso.cliente', 'personal']))
+                ->searchable()->searchUsing(fn (Builder $query, string $search) => $this->buscar($query, $search))
                 ->defaultSort(fn (Builder $query) => $query->orderBy('fecha')->orderBy('hora'))
                 ->recordUrl(fn (Cita $c) => AgendaCalendario::urlCita($c))
                 ->columns([
@@ -257,8 +380,7 @@ class Dashboard extends BaseDashboard implements HasTable
                 ->query($this->consulta('clientes')->with(['casos.planesPago', 'casos.personal']))
                 ->defaultSort('id', 'desc')
                 ->recordUrl(fn (Cliente $c) => ClienteResource::getUrl('edit', ['record' => $c]))
-                ->searchable()
-                ->searchUsing(fn (Builder $query, string $search) => \App\Support\BusquedaClientes::clientes($query, $search, 'todos'))
+                ->searchable()->searchUsing(fn (Builder $query, string $search) => $this->buscar($query, $search))
                 ->columns([
                     TextColumn::make('nro_cliente')->label('ID cliente'),
                     TextColumn::make('nombre_completo')->label('Nombre'),

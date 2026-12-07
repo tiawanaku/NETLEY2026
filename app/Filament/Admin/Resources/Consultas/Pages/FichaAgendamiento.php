@@ -158,7 +158,8 @@ class FichaAgendamiento extends ViewRecord
      */
     public function guardarCierre(): void
     {
-        abort_unless(auth()->user()?->puede('editar'), 403);
+        // Cerrar / anular / pasar a cliente ejecutivo, sin editar datos (ver VerAgendado).
+        abort_unless(auth()->user()?->puede('editar') || auth()->user()?->puede('cerrar_consultas'), 403);
 
         if (! $this->puedeCerrar()) {
             return;
