@@ -156,6 +156,9 @@ class SeguimientoProceso
         return $accion
             ->modalHeading('Registrar actuados')
             ->modalWidth(\Filament\Support\Enums\Width::SevenExtraLarge)
+            // Enter pasa campo por campo aunque el campo ya esté lleno
+            // (ver data-enter-todos en resources/js/filament/enter-navigation.js).
+            ->extraModalWindowAttributes(['data-enter-todos' => 'true'])
             ->schema(function (array $arguments) use ($caso) {
                 $c = $caso($arguments);
 
@@ -230,7 +233,8 @@ class SeguimientoProceso
                     self::selectActuado(),
                     TextInput::make('detalle')->maxLength(500)->extraInputAttributes(self::ENTER_CAMPO),
                     DatePicker::make('fecha')->default(fn () => today()->toDateString())->extraInputAttributes(self::ENTER_CAMPO),
-                    TimePicker::make('hora')->seconds(false)->default(fn () => now()->format('H:i'))->extraInputAttributes(self::ENTER_CAMPO),
+                    // Hora escrita HH:MM (24 h): el selector del navegador cortaba los minutos en esta columna.
+                    CampoHora::make('hora')->default(fn () => now()->format('H:i')),
                     Toggle::make('alarma')->onColor('danger'),
                     self::selectResponsable($caso),
                 ])

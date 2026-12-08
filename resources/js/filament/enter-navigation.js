@@ -233,8 +233,12 @@
 
         var next = null;
 
+        // data-enter-todos (ej. ventana "Registrar actuados"): se pasa al
+        // campo siguiente aunque ya tenga valor, no solo a los vacíos.
+        var todos = sequence[idx].closest('[data-enter-todos="true"]') !== null;
+
         for (var i = idx + 1; i < sequence.length; i++) {
-            if (isEmpty(sequence[i])) {
+            if (todos || isEmpty(sequence[i])) {
                 next = sequence[i];
                 break;
             }

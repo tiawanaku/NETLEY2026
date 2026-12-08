@@ -36,6 +36,17 @@ trait ConActuadosDeInstancia
     /** Datos que acompañan al título (Juez, N° de caso, Vigente…). @return array<string, string> */
     abstract protected static function detallesInstancia(Model $registro): array;
 
+    /**
+     * Tabla vacía (sin fiscalía / juzgado / instancia registrada ni actuados
+     * de ese tipo): no se muestra.
+     */
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
+    {
+        return parent::canViewForRecord($ownerRecord, $pageClass)
+            && ($ownerRecord->{static::getRelationshipName()}()->exists()
+                || $ownerRecord->actuados()->solicitados()->where('instancia_tipo', static::tipoInstancia())->exists());
+    }
+
     protected function conActuados(Table $table): Table
     {
         return $table
@@ -43,6 +54,8 @@ trait ConActuadosDeInstancia
             // instancia del caso con sus datos (ej. "Juzgado Público Civil y
             // Comercial 8° - La Paz — caso 202199001 · Juez: … · Secretaria: …").
             ->heading(fn () => $this->tituloInstancia())
+            // Pocas filas: sin la barra "Registros 1 al 1 de 1" (todas iguales).
+            ->paginated(false)
             ->content(fn (): View => $this->vistaCombinada())
             ->emptyState(fn (): View => $this->vistaCombinada());
     }
@@ -63,7 +76,16 @@ trait ConActuadosDeInstancia
         $registro = $this->instanciaPrincipal();
 
         if (! $registro) {
-            return static::getTitle($this->getOwnerRecord(), $this->getPageClass());
+            // Solo actuados sin instancia registrada: el título es la
+            // instancia que figura en esos actuados (como en Juzgados), sin
+            // una segunda fila de encabezado dentro de la tabla.
+            $instancias = $this->getOwnerRecord()->actuados()->solicitados()
+                ->where('instancia_tipo', static::tipoInstancia())
+                ->pluck('instancia')->map(fn ($i) => trim((string) $i))->filter()->unique();
+
+            $titulo = $instancias->count() === 1 ? $instancias->first() : ActuadoCaso::INSTANCIAS[static::tipoInstancia()];
+
+            return new \Illuminate\Support\HtmlString('<span class="netley-inst-titulo"><strong>'.e($titulo).'</strong></span>');
         }
 
         $datos = collect(static::detallesInstancia($registro))
@@ -115,7 +137,8 @@ trait ConActuadosDeInstancia
         if ($sueltos->isNotEmpty()) {
             $grupos[] = [
                 'clave' => 'sueltos',
-                'cabecera' => true,
+                // Sin instancias registradas, el título de la tabla ya la nombra.
+                'cabecera' => $grupos !== [],
                 'titulo' => $grupos === [] ? ActuadoCaso::INSTANCIAS[$tipo] : 'Otros actuados de '.mb_strtolower(ActuadoCaso::INSTANCIAS[$tipo]),
                 'detalles' => [],
                 'acciones' => [],

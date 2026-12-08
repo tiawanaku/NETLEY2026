@@ -1028,6 +1028,8 @@
 .netley-inf-informe th { padding-top: .95rem; }
 .netley-inf-informe td.netley-c { padding-top: .95rem; }
 .netley-inf-detalle { display: block; width: 100%; resize: none; overflow: hidden; min-height: 2.25rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; field-sizing: content; }
+/* Detalle del informe: aire arriba, abajo y a los lados (el texto quedaba pegado al borde). */
+.fi-input-wrp textarea.netley-inf-detalle { padding: .5rem .75rem !important; }
 /* Ver actuados a realizar: fila marcada para imprimir. */
 .netley-lseg-tabla tr.netley-var-marcada td { background: rgb(35 63 148 / .07); }
 .dark .netley-lseg-tabla tr.netley-var-marcada td { background: rgb(165 185 240 / .1); }
