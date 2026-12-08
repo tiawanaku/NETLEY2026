@@ -73,6 +73,32 @@ class Dashboard extends BaseDashboard implements HasTable
         return 'Escritorio';
     }
 
+    /** El Abogado no ve la tarjeta "Clientes ejecutivos": su lista inicial es Casos. */
+    protected function esAbogado(): bool
+    {
+        return (bool) auth()->user()?->hasRole(\App\Enums\Rol::Abogado);
+    }
+
+    /** Tarjetas visibles para el usuario. */
+    public function paneles(): array
+    {
+        return $this->esAbogado() ? array_diff_key(self::PANELES, ['clientes' => true]) : self::PANELES;
+    }
+
+    /** Lista que se muestra sin tarjeta elegida. */
+    public function panelInicial(): string
+    {
+        return $this->esAbogado() ? 'casos' : 'clientes';
+    }
+
+    public function mount(): void
+    {
+        if (! array_key_exists($this->panel, $this->paneles()) && $this->panel !== 'cerrados') {
+            $this->panel = $this->panelInicial();
+            $this->filtro = null;
+        }
+    }
+
     /** Clase propia del Escritorio (estilos del buscador de la lista). */
     public function getPageClasses(): array
     {
@@ -88,6 +114,10 @@ class Dashboard extends BaseDashboard implements HasTable
     /** Pulsar un detalle: filtra la lista; pulsarlo otra vez lo quita. */
     public function elegirFiltro(string $panel, string $filtro): void
     {
+        if (! array_key_exists($panel, $this->paneles()) && $panel !== 'cerrados') {
+            return;
+        }
+
         if (! isset($this->detalles($panel)[$filtro]) && ! ($panel === 'cerrados' && isset(self::RESULTADOS_CIERRE[$filtro]))) {
             return;
         }
@@ -98,9 +128,10 @@ class Dashboard extends BaseDashboard implements HasTable
 
     public function elegir(string $panel): void
     {
-        $this->panel = $this->panel === $panel || ! (array_key_exists($panel, self::PANELES) || $panel === 'cerrados') ? 'clientes' : $panel;
+        $inicial = $this->panelInicial();
+        $this->panel = $this->panel === $panel || ! (array_key_exists($panel, $this->paneles()) || $panel === 'cerrados') ? $inicial : $panel;
         // La tabla cambia de registros y columnas: se rearma desde cero.
-        $this->redirect(static::getUrl($this->panel === 'clientes' ? [] : ['ver' => $this->panel]), navigate: true);
+        $this->redirect(static::getUrl($this->panel === $inicial ? [] : ['ver' => $this->panel]), navigate: true);
     }
 
     public function content(Schema $schema): Schema
@@ -240,7 +271,7 @@ class Dashboard extends BaseDashboard implements HasTable
     /** Número de cada tarjeta. @return array<string, int> */
     public function conteos(): array
     {
-        return collect(array_keys(self::PANELES))->mapWithKeys(fn ($p) => [$p => $this->consulta($p)->count()])->all();
+        return collect(array_keys($this->paneles()))->mapWithKeys(fn ($p) => [$p => $this->consulta($p)->count()])->all();
     }
 
     /**

@@ -57,8 +57,8 @@
     Dentro de cada una, su detalle (vencidos, por vencer, …): pulsar una
     línea filtra la lista con eso; pulsarla otra vez quita el filtro.
 --}}
-<div class="netley-esc-tarjetas">
-    @foreach (\App\Filament\Admin\Pages\Dashboard::PANELES as $clave => [$titulo, $icono, $ayuda])
+<div @class(['netley-esc-tarjetas', 'is-seis' => count($this->paneles()) === 6])>
+    @foreach ($this->paneles() as $clave => [$titulo, $icono, $ayuda])
         @php $detalle = $this->conteosDetalle($clave); @endphp
         <div role="button" tabindex="0" wire:click="elegir('{{ $clave }}')" wire:keydown.enter="elegir('{{ $clave }}')" title="{{ $ayuda }}"
             @class(['netley-esc-tarjeta', 'is-activa' => $this->panel === $clave, 'is-alerta' => $conteos[$clave] > 0 && in_array($clave, ['pagos', 'documentos', 'requerimientos'], true)])>
@@ -84,8 +84,8 @@
     @endforeach
 </div>
 
-@if ($this->panel !== 'clientes')
+@if ($this->panel !== $this->panelInicial())
     <div class="netley-esc-volver">
-        <button type="button" wire:click="elegir('{{ $this->panel }}')">← Volver a clientes ejecutivos</button>
+        <button type="button" wire:click="elegir('{{ $this->panel }}')">← Volver a {{ $this->panelInicial() === 'casos' ? 'casos' : 'clientes ejecutivos' }}</button>
     </div>
 @endif
