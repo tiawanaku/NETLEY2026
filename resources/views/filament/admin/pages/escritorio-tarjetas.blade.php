@@ -71,7 +71,7 @@
             </div>
             @if ($detalle)
                 <div class="netley-esc-sub">
-                    @foreach (\App\Filament\Admin\Pages\Dashboard::DETALLES[$clave] as $k => [$texto, $tono, $explica])
+                    @foreach ($this->detalles($clave) as $k => [$texto, $tono, $explica])
                         <button type="button" wire:click.stop="elegirFiltro('{{ $clave }}', '{{ $k }}')" title="{{ $explica }}"
                             @class(['netley-esc-sub-fila', 'is-'.$tono => $detalle[$k] > 0, 'is-elegida' => $this->panel === $clave && $this->filtro === $k])>
                             <span>{{ $texto }}</span>

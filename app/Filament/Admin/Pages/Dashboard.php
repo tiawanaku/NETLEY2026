@@ -88,7 +88,7 @@ class Dashboard extends BaseDashboard implements HasTable
     /** Pulsar un detalle: filtra la lista; pulsarlo otra vez lo quita. */
     public function elegirFiltro(string $panel, string $filtro): void
     {
-        if (! isset(self::DETALLES[$panel][$filtro]) && ! ($panel === 'cerrados' && isset(self::RESULTADOS_CIERRE[$filtro]))) {
+        if (! isset($this->detalles($panel)[$filtro]) && ! ($panel === 'cerrados' && isset(self::RESULTADOS_CIERRE[$filtro]))) {
             return;
         }
 
@@ -184,6 +184,15 @@ class Dashboard extends BaseDashboard implements HasTable
 
         $q = $this->consulta($panel);
 
+        // Clientes ejecutivos por materia legal: los que tienen un caso activo de esa materia.
+        if ($panel === 'clientes' && filled($filtro)) {
+            $ids = $this->ids();
+
+            return $q->whereHas('casos', fn ($c) => $c->whereNotIn('estado', EstadoCaso::cerrados())
+                ->when($filtro === 'otros', fn ($x) => $x->whereNull('especialidad'), fn ($x) => $x->where('especialidad', $filtro))
+                ->when($ids !== null, fn ($x) => $x->whereHas('personal', fn ($p) => $p->whereIn('personal.id', $ids))));
+        }
+
         if ($panel === 'cerrados' && isset(self::RESULTADOS_CIERRE[$filtro])) {
             return $q->whereHas('informeCierre', fn ($i) => $i->where('resultado', self::RESULTADOS_CIERRE[$filtro]));
         }
@@ -198,10 +207,32 @@ class Dashboard extends BaseDashboard implements HasTable
         };
     }
 
+    /**
+     * Detalle de una tarjeta: [clave => [texto, tono, explicación]]. En
+     * Clientes ejecutivos, una línea por materia legal (Otros: materia
+     * escrita a mano, solo si hay).
+     */
+    public function detalles(string $panel): array
+    {
+        if ($panel !== 'clientes') {
+            return self::DETALLES[$panel] ?? [];
+        }
+
+        $materias = collect(\App\Enums\Especialidad::cases())
+            ->mapWithKeys(fn ($e) => [$e->value => [$e->getLabel(), 'normal', 'Clientes con casos activos de '.$e->getLabel()]])
+            ->all();
+
+        if ($this->consultaFiltrada('clientes', 'otros')->exists()) {
+            $materias['otros'] = ['Otros', 'normal', 'Clientes con casos activos de otra materia'];
+        }
+
+        return $materias;
+    }
+
     /** Números del detalle de una tarjeta. @return array<string, int> */
     public function conteosDetalle(string $panel): array
     {
-        return collect(self::DETALLES[$panel] ?? [])
+        return collect($this->detalles($panel))
             ->map(fn ($d, string $clave) => $this->consultaFiltrada($panel, $clave)->count())
             ->all();
     }
@@ -398,7 +429,7 @@ class Dashboard extends BaseDashboard implements HasTable
                 ])
                 ->emptyStateHeading('No hay citas en los próximos 7 días'),
             default => $table
-                ->query($this->consulta('clientes')->with(['casos.planesPago', 'casos.personal']))
+                ->query($this->consultaFiltrada('clientes', $this->filtro)->with(['casos.planesPago', 'casos.personal']))
                 ->defaultSort('id', 'desc')
                 ->recordUrl(fn (Cliente $c) => ClienteResource::getUrl('edit', ['record' => $c]))
                 ->searchable()->searchUsing(fn (Builder $query, string $search) => $this->buscar($query, $search))
