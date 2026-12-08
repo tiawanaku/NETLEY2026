@@ -57,7 +57,7 @@
     Dentro de cada una, su detalle (vencidos, por vencer, …): pulsar una
     línea filtra la lista con eso; pulsarla otra vez quita el filtro.
 --}}
-<div @class(['netley-esc-tarjetas', 'is-seis' => count($this->paneles()) === 6])>
+<div class="netley-esc-tarjetas">
     @foreach ($this->paneles() as $clave => [$titulo, $icono, $ayuda])
         @php $detalle = $this->conteosDetalle($clave); @endphp
         <div role="button" tabindex="0" wire:click="elegir('{{ $clave }}')" wire:keydown.enter="elegir('{{ $clave }}')" title="{{ $ayuda }}"

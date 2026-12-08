@@ -1130,7 +1130,8 @@
 .netley-esc-cerrados.is-activa .netley-esc-resultado.is-elegida { background: rgb(255 255 255 / .22); border-color: rgb(255 255 255 / .6); color: #fff; }
 /* Escritorio: cada tarjeta lleva su detalle dentro (vencidos, por vencer, …); cada línea filtra la lista. */
 .netley-esc-tarjetas { align-items: stretch; }
-@media (min-width: 64rem) { .netley-esc-tarjetas { grid-template-columns: repeat(7, minmax(0, 1fr)); } .netley-esc-tarjetas.is-seis { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+/* Pantalla ancha: 4 por fila; las que sobran bajan a la fila siguiente (sirve para añadir más tarjetas). */
+@media (min-width: 64rem) { .netley-esc-tarjetas { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .netley-esc-tarjeta { flex-direction: column; align-items: stretch; gap: .6rem; }
 .netley-esc-tarjeta-cabeza { display: flex; align-items: center; gap: .75rem; }
 .netley-esc-sub { display: flex; flex-direction: column; gap: .15rem; padding-top: .5rem; border-top: 1px solid rgb(229 231 235); }
@@ -1152,8 +1153,18 @@
 .dark .netley-esc-sub-fila { color: rgb(209 213 219); }
 .dark .netley-esc-sub-fila strong { color: #fff; }
 /* Escritorio: el buscador de la lista va a la izquierda, justo bajo el título (sin la línea de descripción). */
-.netley-escritorio .fi-ta-header-toolbar { justify-content: flex-start; padding-top: .5rem; }
-.netley-escritorio .fi-ta-header-toolbar > .fi-ta-actions:not(:has(*)) { display: none; }
-.netley-escritorio .fi-ta-header-toolbar > :nth-child(2) { margin-inline-start: 0; }
+.netley-escritorio .fi-ta-header-toolbar { padding-top: .5rem; }
+
+/* Todas las tablas: como en el Escritorio, la barra de búsqueda ("Buscar en"
+   + buscador + filtros) va a la izquierda y las acciones de la tabla, si hay,
+   quedan a su derecha. */
+.fi-ta-header-toolbar { justify-content: flex-start; }
+.fi-ta-header-toolbar > .fi-ta-actions:not(:has(*)) { display: none; }
+.fi-ta-header-toolbar > :nth-child(2) { margin-inline-start: 0; order: -1; }
 .netley-escritorio .fi-ta-header { padding-bottom: 0; }
 .netley-escritorio .fi-ta-header-ctn .fi-ta-header + .fi-ta-header-toolbar { border-top: 0; }
+
+/* Barras propias (Seguimiento diario, Pagos): mismo formato que las tablas y
+   el Escritorio — sin título encima, a la izquierda y del mismo ancho. */
+.netley-pago-buscar-etiqueta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.netley-pago-buscar .netley-buscar-fila { width: 100%; max-width: 30rem; }

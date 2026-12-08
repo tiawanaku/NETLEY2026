@@ -78,6 +78,9 @@ class VideoPortadaResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            // Selector "buscar en" (ver Concerns\BusquedaPorCampo).
+            ->searchable()
+            ->searchUsing(fn (\Illuminate\Database\Eloquent\Builder $query, string $search, $livewire) => method_exists($livewire, 'aplicarBusqueda') ? $livewire->aplicarBusqueda($query, $search) : $query)
             ->columns([
                 TextColumn::make('titulo')->searchable(),
                 TextColumn::make('url')->limit(40)->label('Fuente'),

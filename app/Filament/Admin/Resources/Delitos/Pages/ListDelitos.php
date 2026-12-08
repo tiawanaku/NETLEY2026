@@ -10,6 +10,17 @@ use Filament\Schemas\Components\Tabs\Tab;
 
 class ListDelitos extends ListRecords
 {
+    use \App\Filament\Admin\Concerns\BusquedaPorCampo;
+
+    /** Campos del selector "buscar en" de la barra de búsqueda (ver Support\BusquedaGenerica). */
+    public function camposBusqueda(): array
+    {
+        return [
+            'delito' => ['Delito', ['delito']],
+            'area' => ['Área', ['area']],
+        ];
+    }
+
     use \App\Filament\Admin\Concerns\MigasSimples;
 
     protected static string $resource = DelitoResource::class;

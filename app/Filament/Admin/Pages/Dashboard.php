@@ -52,7 +52,7 @@ class Dashboard extends BaseDashboard implements HasTable
     /** [clave => [texto, tono, explicación]] — tono: peligro | aviso | normal */
     public const DETALLES = [
         'casos' => ['vencidos' => ['Vencidos', 'peligro', 'Fecha fin ya pasada'], 'por_vencer' => ['Por vencer', 'aviso', 'Fecha fin en los próximos 15 días']],
-        'pagos' => ['vencidos' => ['Vencidos', 'peligro', 'Cuotas atrasadas'], 'hoy' => ['Vencen hoy', 'aviso', 'Cuotas que vencen hoy'], 'por_vencer' => ['Por vencer', 'normal', 'Cuotas que vencen en los próximos 7 días']],
+        'pagos' => ['vencidos' => ['Vencidos', 'peligro', 'Cuotas atrasadas'], 'por_vencer' => ['Por vencer', 'aviso', 'Cuotas que vencen hoy o en los próximos 7 días']],
     ];
 
     /** Cuadritos de "Casos cerrados": filtro => resultado del informe de cierre. */
@@ -232,8 +232,7 @@ class Dashboard extends BaseDashboard implements HasTable
             'casos.vencidos' => $q->whereNotNull('fecha_fin')->whereDate('fecha_fin', '<', $hoy),
             'casos.por_vencer' => $q->whereBetween('fecha_fin', [$hoy, $en15]),
             'pagos.vencidos' => $q->whereDate('fecha', '<', $hoy),
-            'pagos.hoy' => $q->whereDate('fecha', $hoy),
-            'pagos.por_vencer' => $q->whereDate('fecha', '>', $hoy),
+            'pagos.por_vencer' => $q->whereDate('fecha', '>=', $hoy),
             default => $q,
         };
     }

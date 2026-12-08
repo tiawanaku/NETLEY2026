@@ -13,6 +13,7 @@ use App\Models\Consulta;
 use App\Support\FormularioCita;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Filament\Actions\Action;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -432,6 +433,38 @@ class VerAgendado extends EditRecord
                 // como hijas, Filament no las encuentra en ese contexto
                 // anidado y mountAction() no hace nada.
                 ->registerModalActions([
+                    // "Agregar documento" (botón arriba de la tabla): sube un
+                    // archivo con su descripción a los documentos de la cita
+                    // vigente (como al agendar) y vuelve a esta lista.
+                    Action::make('agregarDocumentoCita')
+                        ->label('Agregar documento')
+                        ->icon('heroicon-o-plus')
+                        ->color('primary')
+                        ->modalHeading('Agregar documento')
+                        ->modalWidth('lg')
+                        ->modalSubmitActionLabel('Guardar')
+                        ->visible(fn () => auth()->user()?->puede('editar') && $this->citaVigente())
+                        ->schema([
+                            FileUpload::make('ruta')
+                                ->label('Archivo')
+                                ->directory('documentos-citas')
+                                ->required(),
+                            TextInput::make('descripcion')
+                                ->label('Descripción')
+                                ->maxLength(100)
+                                ->extraInputAttributes(['data-enter-nav' => 'true']),
+                        ])
+                        ->action(function (array $data): void {
+                            $cita = $this->citaVigente();
+                            abort_unless($cita, 404);
+
+                            $cita->update(['documentos' => [
+                                ...($cita->documentos ?? []),
+                                ['ruta' => $data['ruta'], 'descripcion' => $data['descripcion'] ?? null, 'fecha' => now()->toDateString()],
+                            ]]);
+
+                            Notification::make()->title('Documento agregado')->success()->send();
+                        }),
                     Action::make('descargarDocumentoCita')
                         ->action(function (array $arguments) {
                             $documento = $this->documentoCita($arguments);
@@ -514,6 +547,7 @@ class VerAgendado extends EditRecord
                             ])
                             ->all(),
                         'puedeEditar' => (bool) auth()->user()?->puede('editar'),
+                        'puedeAgregar' => auth()->user()?->puede('editar') && $this->citaVigente(),
                     ]);
                 }),
             ReactivarConsultaAction::make(),

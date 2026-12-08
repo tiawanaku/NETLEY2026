@@ -1,3 +1,11 @@
+@if ($puedeAgregar ?? false)
+    <div style="display:flex;justify-content:flex-end;margin-bottom:12px;">
+        <x-filament::button size="sm" icon="heroicon-o-plus" wire:click="mountAction('agregarDocumentoCita')">
+            Agregar documento
+        </x-filament::button>
+    </div>
+@endif
+
 @if (empty($documentos))
     <p style="font-size:14px;opacity:.7;margin:0;">No hay documentos adjuntos.</p>
 @else

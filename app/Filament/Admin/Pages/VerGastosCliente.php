@@ -236,6 +236,19 @@ class VerGastosCliente extends RegistrarGastos
     protected function getHeaderActions(): array
     {
         return [
+            // En el detalle de un caso: imprime su tabla de ingresos y gastos (PDF).
+            Action::make('imprimirCaso')
+                ->label('Imprimir')
+                ->icon('heroicon-o-printer')
+                ->visible(fn () => $this->caso !== null)
+                ->action(fn () => response()->streamDownload(
+                    fn () => print (Pdf::loadView('pdf.gastos-detalle-caso', [
+                        'cliente' => $this->cliente,
+                        'caso' => $this->caso,
+                        'movimientos' => $this->movimientosCaso,
+                    ])->output()),
+                    'gastos-judiciales-proceso-'.$this->caso->id.'.pdf'
+                )),
             // En el detalle de un caso: vuelve a los casos del cliente.
             Action::make('volverCasos')
                 ->label('Volver a los casos del cliente')

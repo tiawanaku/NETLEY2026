@@ -21,6 +21,9 @@ class TestimoniosTable
     public static function configure(Table $table): Table
     {
         return $table
+            // Selector "buscar en" (ver Concerns\BusquedaPorCampo).
+            ->searchable()
+            ->searchUsing(fn (\Illuminate\Database\Eloquent\Builder $query, string $search, $livewire) => method_exists($livewire, 'aplicarBusqueda') ? $livewire->aplicarBusqueda($query, $search) : $query)
             ->columns([
                 TextColumn::make('nombre')->searchable(),
                 TextColumn::make('testimonio')->limit(60),

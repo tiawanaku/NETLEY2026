@@ -19,6 +19,18 @@ use Filament\Tables\Table;
 
 class DocumentosRelationManager extends RelationManager
 {
+    use \App\Filament\Admin\Concerns\BusquedaPorCampo;
+
+    /** Campos del selector "buscar en" de la barra de búsqueda (ver Support\BusquedaGenerica). */
+    public function camposBusqueda(): array
+    {
+        return [
+            'descripcion' => ['Descripción', ['descripcion']],
+            'tipo' => ['Tipo', ['tipo', 'tipo_detalle']],
+            'caso' => ['Caso N°', ['=caso_id']],
+        ];
+    }
+
     protected static string $relationship = 'documentos';
 
     protected static ?string $title = 'Documentos';
@@ -53,6 +65,9 @@ class DocumentosRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
+            // Selector "buscar en" (ver Concerns\BusquedaPorCampo).
+            ->searchable()
+            ->searchUsing(fn (\Illuminate\Database\Eloquent\Builder $query, string $search, $livewire) => method_exists($livewire, 'aplicarBusqueda') ? $livewire->aplicarBusqueda($query, $search) : $query)
             ->recordTitleAttribute('descripcion')
             ->columns([
                 TextColumn::make('descripcion')->searchable(),

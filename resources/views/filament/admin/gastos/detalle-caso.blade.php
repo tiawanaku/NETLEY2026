@@ -54,6 +54,12 @@
                     </tr>
                 @endforeach
             </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="2" style="text-align:right;font-weight:600">Total</td>
+                    <td colspan="4" style="white-space:nowrap;font-weight:700">{{ $bs($ingresos - $gastos) }}</td>
+                </tr>
+            </tfoot>
         </table>
     @endif
 </div>

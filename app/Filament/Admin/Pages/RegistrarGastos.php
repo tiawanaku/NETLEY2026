@@ -365,12 +365,16 @@ class RegistrarGastos extends Page implements HasTable
                     ->sortable(),
             ])
             ->recordActions([
+                // Ver gastos (solo lectura): entra al cliente con sus movimientos.
                 Action::make('verGastos')
-                    ->label($this->soloLectura() ? 'Ver gastos' : 'Registrar gasto')
-                    ->icon($this->soloLectura() ? 'heroicon-o-receipt-percent' : 'heroicon-o-plus')
+                    ->label('Ver gastos')
+                    ->icon('heroicon-o-receipt-percent')
                     ->button()
                     ->size('sm')
+                    ->visible(fn () => $this->soloLectura())
                     ->url(fn (Cliente $record) => static::getUrl(['cliente' => $record->id])),
+                // Registrar gasto: formulario flotante, sin la tabla de movimientos.
+                $this->accionRegistrarGasto(),
             ])
             ->emptyStateHeading($this->soloLectura() ? 'Ningún cliente tiene gastos judiciales registrados' : 'No hay clientes ejecutivos con casos activos');
     }
@@ -405,29 +409,34 @@ class RegistrarGastos extends Page implements HasTable
         ];
     }
 
-    /** "Registrar ingreso o gasto" del cliente elegido: una o varias filas. */
-    public function registrarMovimientoAction(): Action
+    /**
+     * "Registrar gasto" de cada cliente de la lista: el formulario (fecha,
+     * proceso, responsable y una o varias filas) en una ventana flotante.
+     */
+    public function accionRegistrarGasto(): Action
     {
         return Action::make('registrarMovimiento')
-            ->label('Registrar ingreso o gasto')
+            ->label('Registrar gasto')
             ->icon('heroicon-o-plus')
-            ->visible(fn () => $this->cliente !== null)
-            ->modalHeading(fn () => 'Registrar ingreso o gasto · '.$this->cliente?->nombre_completo)
+            ->button()
+            ->size('sm')
+            ->visible(fn () => ! $this->soloLectura())
+            ->modalHeading(fn (Cliente $record) => 'Registrar ingreso o gasto · '.$record->nombre_completo)
             ->modalWidth(Width::FiveExtraLarge)
             ->modalSubmitActionLabel('Guardar')
             ->modalCancelActionLabel('Cancelar')
-            ->fillForm(fn () => [
-                'caso_id' => array_key_first(self::opcionesCasos($this->clienteId)),
+            ->fillForm(fn (Cliente $record) => [
+                'caso_id' => array_key_first(self::opcionesCasos($record->id)),
                 'personal_id' => auth()->user()?->personal_id,
                 'fecha' => now()->toDateString(),
                 'gastos' => [['tipo' => null, 'monto' => null, 'detalle' => null, 'con_recibo' => false]],
             ])
-            ->schema(fn () => [
+            ->schema(fn (Cliente $record) => [
                 Grid::make(['default' => 1, 'md' => 3])->schema([
                     DatePicker::make('fecha')->label('Fecha')->required(),
                     Select::make('caso_id')
                         ->label('Proceso')
-                        ->options(self::opcionesCasos($this->clienteId))
+                        ->options(self::opcionesCasos($record->id))
                         ->required()
                         ->native(false),
                     Select::make('personal_id')
@@ -462,10 +471,10 @@ class RegistrarGastos extends Page implements HasTable
                     ->addActionLabel('Agregar otro ingreso o gasto +')
                     ->columnSpanFull(),
             ])
-            ->action(function (array $data, Action $action): void {
+            ->action(function (array $data, Action $action, Cliente $record): void {
                 $errores = [];
 
-                if (! self::casosElegibles()->whereKey($data['caso_id'] ?? 0)->where('cliente_id', $this->clienteId)->exists()) {
+                if (! self::casosElegibles()->whereKey($data['caso_id'] ?? 0)->where('cliente_id', $record->id)->exists()) {
                     $errores[] = 'Elige uno de los procesos activos del cliente (no de costas y costos).';
                 }
 
@@ -474,10 +483,10 @@ class RegistrarGastos extends Page implements HasTable
                     $action->halt();
                 }
 
-                DB::transaction(function () use ($data) {
+                DB::transaction(function () use ($data, $record) {
                     foreach ($data['gastos'] as $fila) {
                         GastoJudicial::create([
-                            'cliente_id' => $this->clienteId,
+                            'cliente_id' => $record->id,
                             'caso_id' => (int) $data['caso_id'],
                             'personal_id' => $data['personal_id'],
                             'fecha' => $data['fecha'],

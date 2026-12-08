@@ -130,15 +130,8 @@ class ConsultasTable
             ->searchable()
             ->searchUsing(fn (\Illuminate\Database\Eloquent\Builder $query, string $search, $livewire) => method_exists($livewire, 'aplicarBusqueda') ? $livewire->aplicarBusqueda($query, $search) : $query)
             ->columns($columnas)
-            // Agendados: de la cita más próxima a la más lejana, según la
-            // misma cita vigente que muestran F.Cita/Hora (Consulta::citaVigente:
-            // la última no anulada).
-            ->defaultSort($esAgendados
-                ? fn (Builder $query): Builder => $query->orderByRaw(
-                    '(select timestamp(c.fecha, c.hora) from citas c where c.consulta_id = consultas.id and c.anulada = 0 order by c.id desc limit 1) asc'
-                )
-                // Nuevas: por N° de consulta, la más nueva arriba.
-                : (in_array($pestana, [null, 'nuevas'], true) ? 'id' : 'fecha_consulta'), $esAgendados ? 'asc' : 'desc')
+            // Nuevas y Agendados: por N° de consulta, la más nueva arriba.
+            ->defaultSort(in_array($pestana, [null, 'nuevas', 'agendados'], true) ? 'id' : 'fecha_consulta', 'desc')
             ->filters([
                 SelectFilter::make('estado')->options(EstadoConsulta::class),
                 ...FiltrosContacto::make(),
