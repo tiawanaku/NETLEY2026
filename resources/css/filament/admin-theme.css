@@ -1170,3 +1170,7 @@
    el Escritorio — sin título encima, a la izquierda y del mismo ancho. */
 .netley-pago-buscar-etiqueta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .netley-pago-buscar .netley-buscar-fila { width: 100%; max-width: 30rem; }
+
+/* Pestañas propias (ej. Actuados realizados: Diario / Anteriores) con el mismo
+   aspecto que las del proceso: centradas y del ancho de sus opciones. */
+.fi-tabs.netley-tabs-centro { width: fit-content; margin-inline: auto; }
