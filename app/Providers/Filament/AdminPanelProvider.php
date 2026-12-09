@@ -8,12 +8,15 @@ use App\Http\Middleware\ExigirCambioContrasena;
 use App\Filament\Admin\Pages\Dashboard;
 use App\Filament\Admin\Pages\AgendaCalendario;
 use App\Filament\Admin\Pages\NuevoPago;
+use App\Filament\Admin\Pages\VerActuadosRealizar;
+use App\Filament\Admin\Pages\SeguimientoDiario;
 use App\Filament\Admin\Resources\Citas\CitaResource;
 use App\Filament\Admin\Resources\Clientes\ClienteResource;
 use App\Filament\Admin\Resources\Consultas\ConsultaResource;
 use App\Filament\Admin\Support\ModoMenu;
 use App\Support\AlcancePersonal;
 use Filament\Navigation\NavigationBuilder;
+use Filament\Navigation\NavigationGroup;
 use Filament\Navigation\NavigationItem;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -129,8 +132,9 @@ class AdminPanelProvider extends PanelProvider
                     );
                 },
             )
-            // Abogados: menú lateral fijo con solo Escritorio, Nuevas consultas, Agendados, Clientes
-            // ejecutivos, Registrar pagos y Agenda (los datos de cada pantalla
+            // Abogados: menú lateral fijo, por secciones: Escritorio, Consultas (Nuevas
+            // consultas, Agendados), Cliente Ejecutivo, Seguimiento (Registrar y Ejecutar actuados),
+            // Pagos (Registrar pagos) y Agenda (los datos de cada pantalla
             // se limitan a lo suyo, ver AlcancePersonal). El resto de roles,
             // el menú de siempre.
             ->navigation(function (NavigationBuilder $builder): NavigationBuilder|bool {
@@ -138,33 +142,59 @@ class AdminPanelProvider extends PanelProvider
                     return true;
                 }
 
-                return $builder->items([
-                    NavigationItem::make('Escritorio')
-                        ->icon('heroicon-o-home')
-                        ->url(Dashboard::getUrl())
-                        ->isActiveWhen(fn (): bool => request()->routeIs(Dashboard::getRouteName())),
-                    NavigationItem::make('Nuevas consultas')
-                        ->icon('heroicon-o-inbox-arrow-down')
-                        ->url(ConsultaResource::getUrl('index').'?tab=nuevas')
-                        ->isActiveWhen(fn (): bool => ConsultaResource::pestanaActual() === 'nuevas'),
-                    NavigationItem::make('Agendados')
-                        ->icon('heroicon-o-chat-bubble-left-right')
-                        ->url(ConsultaResource::getUrl('index').'?tab=agendados')
-                        ->isActiveWhen(fn (): bool => ConsultaResource::pestanaActual() === 'agendados'),
-                    NavigationItem::make('Clientes ejecutivos')
-                        ->icon('heroicon-o-identification')
-                        ->url(ClienteResource::getUrl('index'))
-                        ->isActiveWhen(fn (): bool => request()->routeIs(ClienteResource::getRouteBaseName().'.*')),
-                    NavigationItem::make('Registrar pagos')
-                        ->icon('heroicon-o-banknotes')
-                        ->url(NuevoPago::getUrl())
-                        ->isActiveWhen(fn (): bool => request()->routeIs(NuevoPago::getRouteName())),
-                    NavigationItem::make('Agenda')
-                        ->icon('heroicon-o-calendar-days')
-                        ->url(AgendaCalendario::getUrl())
-                        ->isActiveWhen(fn (): bool => request()->routeIs(CitaResource::getRouteBaseName().'.*')
-                            || request()->routeIs(AgendaCalendario::getRouteName())),
-                ]);
+                // Por secciones, con los mismos nombres que el menú de siempre.
+                return $builder
+                    ->items([
+                        NavigationItem::make('Escritorio')
+                            ->icon('heroicon-o-home')
+                            ->url(Dashboard::getUrl())
+                            ->isActiveWhen(fn (): bool => request()->routeIs(Dashboard::getRouteName())),
+                    ])
+                    ->groups([
+                        NavigationGroup::make('Consultas')->items([
+                            NavigationItem::make('Nuevas consultas')
+                                ->icon('heroicon-o-inbox-arrow-down')
+                                ->url(ConsultaResource::getUrl('index').'?tab=nuevas')
+                                ->isActiveWhen(fn (): bool => ConsultaResource::pestanaActual() === 'nuevas'),
+                            NavigationItem::make('Agendados')
+                                ->icon('heroicon-o-chat-bubble-left-right')
+                                ->url(ConsultaResource::getUrl('index').'?tab=agendados')
+                                ->isActiveWhen(fn (): bool => ConsultaResource::pestanaActual() === 'agendados'),
+                        ]),
+                        NavigationGroup::make('Cliente Ejecutivo')->items([
+                            NavigationItem::make('Clientes ejecutivos')
+                                ->icon('heroicon-o-identification')
+                                ->url(ClienteResource::getUrl('index'))
+                                ->isActiveWhen(fn (): bool => request()->routeIs(ClienteResource::getRouteBaseName().'.*')),
+                        ]),
+                        // Registrar / Ejecutar actuados: solo sus casos (ver ListaSeguimientoCasos
+                        // y VerActuadosRealizar).
+                        NavigationGroup::make('Seguimiento')->items([
+                            NavigationItem::make('Registrar actuados')
+                                ->icon('heroicon-o-clipboard-document-check')
+                                ->url(SeguimientoDiario::getUrl())
+                                ->isActiveWhen(fn (): bool => request()->routeIs(SeguimientoDiario::getRouteName()))
+                                ->visible(fn (): bool => SeguimientoDiario::canAccess()),
+                            NavigationItem::make('Ejecutar actuados')
+                                ->icon('heroicon-o-list-bullet')
+                                ->url(VerActuadosRealizar::getUrl())
+                                ->isActiveWhen(fn (): bool => request()->routeIs(VerActuadosRealizar::getRouteName()))
+                                ->visible(fn (): bool => VerActuadosRealizar::canAccess()),
+                        ]),
+                        NavigationGroup::make('Pagos')->items([
+                            NavigationItem::make('Registrar pagos')
+                                ->icon('heroicon-o-banknotes')
+                                ->url(NuevoPago::getUrl())
+                                ->isActiveWhen(fn (): bool => request()->routeIs(NuevoPago::getRouteName())),
+                        ]),
+                        NavigationGroup::make('Agenda')->items([
+                            NavigationItem::make('Calendario')
+                                ->icon('heroicon-o-calendar-days')
+                                ->url(AgendaCalendario::getUrl())
+                                ->isActiveWhen(fn (): bool => request()->routeIs(CitaResource::getRouteBaseName().'.*')
+                                    || request()->routeIs(AgendaCalendario::getRouteName())),
+                        ]),
+                    ]);
             })
             ->discoverResources(in: app_path('Filament/Admin/Resources'), for: 'App\Filament\Admin\Resources')
             ->discoverPages(in: app_path('Filament/Admin/Pages'), for: 'App\Filament\Admin\Pages')
