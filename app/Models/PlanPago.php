@@ -15,6 +15,7 @@ class PlanPago extends Model
 
     protected $fillable = [
         'caso_id',
+        'plan',
         'numero',
         'fecha',
         'monto',

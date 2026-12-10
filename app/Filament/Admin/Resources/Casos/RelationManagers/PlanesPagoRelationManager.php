@@ -90,6 +90,8 @@ class PlanesPagoRelationManager extends RelationManager
         return [
             'resumen' => \App\Filament\Admin\Support\ClienteCasoWizard::resumenPlanHtml($plan, ' (anticipo)'),
             'servicios' => $servicios,
+            // Caso reactivado: original + cada reactivación (null si no).
+            'desglose' => \App\Filament\Admin\Support\ClienteCasoWizard::desgloseHtml($caso),
         ];
     }
 
@@ -132,6 +134,14 @@ class PlanesPagoRelationManager extends RelationManager
         return $table
             ->recordTitleAttribute('numero')
             ->columns([
+                // Caso reactivado: a qué plan de pagos pertenece cada cuota
+                // (1 = el original; los anteriores siguen a la vista).
+                TextColumn::make('plan')
+                    ->label('Plan')
+                    ->formatStateUsing(fn ($state): string => (int) $state === 1 ? 'Plan 1 (original)' : 'Plan '.$state.' (reactivación)')
+                    ->badge()
+                    ->color(fn ($state): string => (int) $state === 1 ? 'gray' : 'info')
+                    ->visible(fn (): bool => $this->getOwnerRecord()->planesPago()->max('plan') > 1),
                 // N° del recibo vigente con el que se pagó la cuota (el scope
                 // "vigentes" de Pago excluye los anulados); debajo, en rojo y
                 // tachados, los recibos anulados de la misma cuota.

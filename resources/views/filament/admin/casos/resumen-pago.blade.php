@@ -8,6 +8,11 @@
         <div>
             <div style="font-size:14px;font-weight:500;margin-bottom:8px;">Resumen</div>
             <div style="overflow-x:auto;">{{ $resumen }}</div>
+
+            @if (! empty($desglose))
+                <div style="font-size:14px;font-weight:500;margin:14px 0 6px;">Detalle del total (reactivaciones)</div>
+                <div style="overflow-x:auto;">{{ $desglose }}</div>
+            @endif
         </div>
 
         <fieldset style="border:1px solid rgba(128,128,128,.3);border-radius:10px;padding:10px 16px 14px;margin:0;">

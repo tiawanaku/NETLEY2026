@@ -171,6 +171,7 @@ class EditCaso extends EditRecord
                 ])),
             CasoActions::cerrar(),
             CasoActions::reactivar(),
+            CasoActions::reactivarPendiente(),
         ];
     }
 

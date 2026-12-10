@@ -130,6 +130,7 @@ class EditCliente extends EditRecord
                             // Paso 3: Costos = total del proceso anterior; Costas e
                             // Iguala profesional se llenan; Total = la suma.
                             'monto_origen_costas' => self::montoOrigenCostas($origen),
+                            'caso_origen_costas_id' => $origen->id,
                             'monto_costas' => null,
                             'monto_iguala_costas' => null,
                             'iguala' => self::montoOrigenCostas($origen),
@@ -295,6 +296,98 @@ class EditCliente extends EditRecord
                 // Ficha del cliente en "Casos cerrados" (solo sus procesos cerrados).
                 $this->redirect(ClienteResource::getUrl('edit', ['record' => $this->getRecord()]).'?cerrados=1&relation=0');
             });
+    }
+
+    /**
+     * "Reactivar" de un caso Pendiente (listado de casos del cliente, ficha
+     * y lista de casos): los mismos 4 pasos, con lo que ya tenía el caso,
+     * sobre el MISMO caso (ClienteCasoWizard::reactivarCaso()). El monto
+     * nuevo se suma al anterior y se agrega un plan de pagos nuevo; las
+     * cuotas del plan anterior quedan a la vista.
+     */
+    protected function reactivarCasoAction(): Action
+    {
+        return Action::make('reactivarCaso')
+            ->label('Reactivar')
+            ->icon('heroicon-o-arrow-path')
+            ->color('warning')
+            ->modalHeading(fn (array $arguments): string => 'Reactivar caso N° '.($arguments['caso'] ?? ''))
+            ->modalWidth('5xl')
+            ->fillForm(function (array $arguments, Action $action): array {
+                /** @var Cliente $cliente */
+                $cliente = $this->getRecord();
+                $caso = $this->casoPendiente($arguments);
+
+                // Abierto por URL con saldo pendiente: aviso y a pagar.
+                if ($caso && \App\Filament\Admin\Resources\Casos\Actions\CasoActions::tieneSaldo($caso)) {
+                    Notification::make()->title('No se puede reactivar todavía')
+                        ->body('El caso tiene un saldo pendiente de Bs. '.number_format((float) $caso->saldo, 0, '', '').'. Primero debe pagarse.')
+                        ->warning()->persistent()->send();
+                    $this->redirect(\App\Filament\Admin\Resources\Casos\Actions\CasoActions::urlPagarSaldo($caso));
+                    $action->cancel();
+                }
+
+                return [
+                    'id_cliente' => (string) ($cliente->nro_cliente ?? $cliente->getKey()),
+                    ...$cliente->only([
+                        'nombres', 'ap_paterno', 'ap_materno', 'telefono', 'whatsapp', 'correo',
+                        'ci', 'extension', 'fecha_nacimiento', 'genero',
+                    ]),
+                    ...$cliente->only(CamposDomicilio::COLUMNAS),
+                    ...($caso ? ClienteCasoWizard::datosReactivar($caso) : []),
+                ];
+            })
+            // Sin "Imprimir recibo" en el paso 3: todo se guarda al final.
+            ->steps(fn (): array => ClienteCasoWizard::steps())
+            ->modifyWizardUsing(fn (Wizard $wizard): Wizard => ClienteCasoWizard::configurarWizardModal($wizard))
+            ->modalCancelAction(false)
+            ->modalSubmitActionLabel('Reactivar')
+            ->modalSubmitAction(fn (Action $action): Action => $action->extraAttributes(['data-enter-submit' => 'true']))
+            ->action(function (array $data, array $arguments, Action $action): void {
+                $caso = $this->casoPendiente($arguments);
+
+                if (! $caso) {
+                    Notification::make()->title('Ese caso ya no está pendiente')->warning()->send();
+
+                    return;
+                }
+
+                if (Cliente::withTrashed()->where('ci', $data['ci'])->whereKeyNot($this->getRecord()->getKey())->exists()) {
+                    Notification::make()->title('Esa CI ya pertenece a otro cliente')->body('Revisa el carnet de identidad en el paso 1.')->danger()->send();
+                    $action->halt();
+                }
+
+                // Con saldo pendiente no se reactiva: primero se paga.
+                if (\App\Filament\Admin\Resources\Casos\Actions\CasoActions::tieneSaldo($caso)) {
+                    Notification::make()->title('No se puede reactivar todavía')
+                        ->body('El caso tiene un saldo pendiente de Bs. '.number_format((float) $caso->saldo, 0, '', '').'. Primero debe pagarse.')
+                        ->warning()->persistent()->send();
+                    $this->redirect(\App\Filament\Admin\Resources\Casos\Actions\CasoActions::urlPagarSaldo($caso));
+
+                    return;
+                }
+
+                $caso = ClienteCasoWizard::reactivarCaso($caso, $data);
+
+                Notification::make()->title('Caso reactivado')->body('Se agregó el nuevo plan de pagos.')->success()->send();
+
+                // Ficha del caso, en la pestaña Pagos (plan anterior + nuevo).
+                $this->redirect(CasoResource::getUrl('edit', ['record' => $caso]).'?relation=0');
+            });
+    }
+
+    /** Caso de "Reactivar" (de este cliente y en estado Pendiente). */
+    protected function casoPendiente(array $arguments): ?\App\Models\Caso
+    {
+        $id = $arguments['caso'] ?? null;
+
+        if (blank($id)) {
+            return null;
+        }
+
+        $caso = $this->getRecord()->casos()->find($id);
+
+        return $caso?->estado === \App\Enums\EstadoCaso::Pendiente ? $caso : null;
     }
 
     /** Caso ganado de origen de "Iniciar costas y costos" (si sigue pendiente). */

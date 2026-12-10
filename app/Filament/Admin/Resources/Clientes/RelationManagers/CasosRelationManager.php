@@ -108,6 +108,9 @@ class CasosRelationManager extends RelationManager
                     ->visible(fn (Caso $record): bool => $record->requiereCostasYCostos() && CasoResource::canCreate())
                     ->url(fn (Caso $record): string => ClienteResource::getUrl('edit', ['record' => $record->cliente_id])
                         .'?'.http_build_query(['action' => 'anadirCaso', 'actionArguments' => ['origen' => $record->getKey()]])),
+                // Pendiente: revisar los 4 pasos y sumar un monto nuevo con
+                // otro plan de pagos (EditCliente::reactivarCasoAction()).
+                \App\Filament\Admin\Resources\Casos\Actions\CasoActions::reactivarPendiente(),
                 // Ya iniciado: al lado de "Ver", lleva directo a su proceso de
                 // costas y costos (el más reciente, si hubiera más de uno).
                 Action::make('verCostas')

@@ -34,6 +34,7 @@ class Caso extends Model
         'apersonamiento',
         'colitigantes',
         'contraparte',
+        'reactivaciones',
         'servicio_psicologia',
         'servicio_trabajo_social',
         'servicio_otro',
@@ -161,6 +162,7 @@ class Caso extends Model
             'especialidad' => Especialidad::class,
             'estado' => EstadoCaso::class,
             'contraparte' => 'array',
+            'reactivaciones' => 'array',
             'colitigantes' => 'array',
             'servicio_psicologia' => 'boolean',
             'servicio_trabajo_social' => 'boolean',
@@ -296,6 +298,45 @@ class Caso extends Model
     public function igualaProfesional(): float
     {
         return (float) $this->iguala + ($this->esCostas() || ! $this->patrocinio_hih ? 0.0 : (float) $this->monto_patrocinio);
+    }
+
+    /**
+     * Desglose del total del caso (iguala profesional) cuando fue reactivado:
+     * el proceso original y cada reactivación, con su patrocinio HiH y el
+     * porcentaje que representa. Vacío si nunca se reactivó.
+     *
+     * @return array<int, array{etiqueta: string, monto: float, patrocinio: float, porcentaje: float}>
+     */
+    public function desgloseMontos(): array
+    {
+        $reactivaciones = array_values(array_filter($this->reactivaciones ?? [], 'is_array'));
+
+        if ($reactivaciones === []) {
+            return [];
+        }
+
+        $fila = fn (string $etiqueta, float $monto, float $patrocinio): array => [
+            'etiqueta' => $etiqueta,
+            'monto' => $monto,
+            'patrocinio' => $patrocinio,
+            'porcentaje' => $monto > 0 ? round($patrocinio / $monto * 100, 2) : 0.0,
+        ];
+
+        $sumaMonto = array_sum(array_map(fn ($r) => (float) ($r['monto'] ?? 0), $reactivaciones));
+        $sumaPatrocinio = array_sum(array_map(fn ($r) => (float) ($r['patrocinio'] ?? 0), $reactivaciones));
+
+        $filas = [$fila(
+            'Proceso original',
+            max($this->igualaProfesional() - $sumaMonto, 0),
+            max(($this->patrocinio_hih ? (float) $this->monto_patrocinio : 0) - $sumaPatrocinio, 0),
+        )];
+
+        foreach ($reactivaciones as $i => $r) {
+            $fecha = filled($r['fecha'] ?? null) ? ' ('.\Illuminate\Support\Carbon::parse($r['fecha'])->format('d/m/Y').')' : '';
+            $filas[] = $fila('Reactivación '.($i + 1).$fecha, (float) ($r['monto'] ?? 0), (float) ($r['patrocinio'] ?? 0));
+        }
+
+        return $filas;
     }
 
     /** Caso ganado del que salió este proceso de costas y costos. */

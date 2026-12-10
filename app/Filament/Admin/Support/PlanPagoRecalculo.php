@@ -204,6 +204,7 @@ class PlanPagoRecalculo
         } elseif ($pendientes->isEmpty()) {
             $ultima = $caso->planesPago()->orderByDesc('numero')->first();
             $pendientes = collect([$caso->planesPago()->create([
+                'plan' => (int) ($ultima?->plan ?? 1),
                 'numero' => ((int) ($ultima?->numero ?? 0)) + 1,
                 'fecha' => ($ultima?->fecha ?? now())->copy()->addMonthNoOverflow(),
                 'monto' => $saldo,

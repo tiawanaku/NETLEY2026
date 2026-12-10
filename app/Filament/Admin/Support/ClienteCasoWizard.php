@@ -488,12 +488,29 @@ class ClienteCasoWizard
         $esCostas = fn (Get $get): bool => filled($get('monto_origen_costas'));
         $sumar = fn (Get $get, $set) => $set('iguala', self::totalCostas($get('monto_origen_costas'), $get('monto_costas'), $get('monto_iguala_costas')));
 
+        // Reactivar un caso pendiente (EditCliente::reactivarCasoAction()):
+        // el monto del proceso anterior (Iguala Netley) se suma al nuevo.
+        $esReactivar = fn (Get $get): bool => filled($get('monto_origen_reactivar'));
+
         return [
             Hidden::make('monto_origen_costas')->dehydrated(false),
+            Hidden::make('monto_origen_reactivar')->dehydrated(false),
+            Hidden::make('primer_numero_cuota')->dehydrated(false),
+            Placeholder::make('monto_origen_reactivar_preview')
+                ->label('Monto del proceso anterior')
+                ->content(fn (Get $get) => self::bs((int) $get('monto_origen_reactivar')).' (Iguala Netley, ya registrada)')
+                ->visible($esReactivar),
             Placeholder::make('monto_origen_costas_preview')
                 ->label('Costos')
                 ->content(fn (Get $get) => self::bs((int) $get('monto_origen_costas')))
                 ->visible($esCostas),
+            // Caso de origen reactivado: de dónde salen los Costos (original
+            // + cada reactivación, ver desgloseHtml()).
+            Hidden::make('caso_origen_costas_id')->dehydrated(false),
+            Placeholder::make('desglose_origen_costas')
+                ->label('Detalle de los costos')
+                ->content(fn (Get $get) => ($caso = Caso::find($get('caso_origen_costas_id'))) ? self::desgloseHtml($caso) : null)
+                ->visible(fn (Get $get): bool => $esCostas($get) && ($caso = Caso::find($get('caso_origen_costas_id'))) && $caso->desgloseMontos() !== []),
             TextInput::make('monto_costas')
                 ->label('Costas')
                 ->numeric()->integer()->minValue(0)->prefix('Bs.')
@@ -513,7 +530,7 @@ class ClienteCasoWizard
             // Todos los montos en bolivianos enteros, sin centavos (->integer()).
             // En costas y costos: Total = Costos + Costas + Iguala profesional, no se escribe.
             TextInput::make('iguala')
-                ->label(fn (Get $get): string => $esCostas($get) ? 'Total' : 'Iguala profesional')
+                ->label(fn (Get $get): string => $esCostas($get) ? 'Total' : ($esReactivar($get) ? 'Nueva iguala profesional' : 'Iguala profesional'))
                 ->readOnly($esCostas)
                 ->numeric()->integer()->minValue(0)->prefix('Bs.')->required()->live(onBlur: true)
                 ->extraInputAttributes(self::atributosEnterPago()),
@@ -559,6 +576,12 @@ class ClienteCasoWizard
             Placeholder::make('iguala_netley_preview')
                 ->label('Iguala Netley')
                 ->content(fn (Get $get) => self::bs(self::plan(self::datosPlan($get))['monto_cliente'])),
+
+            // Reactivar: total del proceso = monto anterior + nueva Iguala Netley.
+            Placeholder::make('total_reactivar_preview')
+                ->label('Total del proceso')
+                ->content(fn (Get $get) => self::bs((int) $get('monto_origen_reactivar') + self::plan(self::datosPlan($get))['monto_cliente']))
+                ->visible($esReactivar),
 
             // Primera cuota del plan de pagos (ver plan()): empieza vacío
             // (no en 0) y, si se carga, nunca puede ser 0 — un anticipo de
@@ -888,6 +911,169 @@ class ClienteCasoWizard
     }
 
     /**
+     * Valores con que se abre "Reactivar" (caso pendiente, ver
+     * EditCliente::reactivarCasoAction()): pasos 2 y 3 con lo que ya tiene
+     * el caso. El proceso reactivado empieza hoy; en el paso 3 se carga el
+     * monto nuevo, que se suma al anterior.
+     *
+     * @return array<string, mixed>
+     */
+    public static function datosReactivar(Caso $caso): array
+    {
+        $area = $caso->especialidad?->value;
+        $apersonamiento = $caso->apersonamiento;
+        $enLista = blank($apersonamiento) || in_array($apersonamiento, self::APERSONAMIENTOS, true);
+        $colitigantes = $caso->colitigantesCargados();
+
+        return [
+            // Paso 2: materia y tipo de proceso (del catálogo o escritos a mano).
+            'especialidad' => $area ?? ($caso->materia_texto ? DelitoSelect::OTROS : null),
+            'materia_texto' => $area ? null : $caso->materia_texto,
+            'delito_id' => $caso->delito_id ? (string) $caso->delito_id : (filled($caso->delito_texto) ? DelitoSelect::OTROS : null),
+            'delito_texto' => $caso->delito_id ? null : $caso->delito_texto,
+            'apersonamiento' => $enLista ? $apersonamiento : self::APERSONAMIENTO_OTROS,
+            'apersonamiento_otro' => $enLista ? null : $apersonamiento,
+            'con_colitigante' => $colitigantes !== [],
+            'colitigantes' => $colitigantes ?: [['nombre' => null, 'ci' => null, 'extension' => 'LP']],
+            ...CamposServicios::desde($caso),
+            'descripcion' => $caso->descripcion,
+            'personal' => $caso->personal()->pluck('personal.id')->map(fn ($id) => (string) $id)->all(),
+            'fecha_inicio' => now()->toDateString(),
+            'duracion_meses' => $caso->duracion_meses,
+            'numero_cuotas' => filled($caso->duracion_meses) ? self::numeroCuotas($caso->duracion_meses) : null,
+            // Paso 3: monto anterior (Iguala Netley) y el plan nuevo a
+            // continuación de la última cuota del anterior.
+            'monto_origen_reactivar' => (int) round((float) $caso->iguala),
+            'primer_numero_cuota' => ((int) $caso->planesPago()->max('numero')) + 1,
+            'iguala' => null,
+            'patrocinio_hih' => false,
+            'comision_porcentaje' => $caso->comision_porcentaje,
+            'comision_monto' => $caso->comision_monto !== null ? (int) round((float) $caso->comision_monto) : null,
+            'monto_servicio_psicologia' => $caso->monto_servicio_psicologia !== null ? (int) round((float) $caso->monto_servicio_psicologia) : null,
+            'monto_servicio_trabajo_social' => $caso->monto_servicio_trabajo_social !== null ? (int) round((float) $caso->monto_servicio_trabajo_social) : null,
+            'monto_servicio_otro' => $caso->monto_servicio_otro !== null ? (int) round((float) $caso->monto_servicio_otro) : null,
+            'fecha_primera_cuota' => now()->addMonth()->toDateString(),
+        ];
+    }
+
+    /**
+     * Reactiva un caso pendiente con los 4 pasos revisados: es el MISMO
+     * caso (conserva pagos, cuotas, documentos e historial). La Iguala
+     * Netley nueva se suma a la anterior (y al saldo), y se agrega un plan
+     * de pagos nuevo (plan N° siguiente) a continuación de las cuotas del
+     * anterior, que siguen a la vista.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function reactivarCaso(Caso $caso, array $data): Caso
+    {
+        return DB::transaction(function () use ($caso, $data): Caso {
+            $caso = Caso::query()->lockForUpdate()->findOrFail($caso->getKey());
+            $cliente = $caso->cliente;
+
+            $cliente->update([...self::datosCliente($data), 'ci' => $data['ci']]);
+
+            $primerNumero = ((int) $caso->planesPago()->max('numero')) + 1;
+            $numeroPlan = ((int) $caso->planesPago()->max('plan')) + 1;
+            $plan = self::plan([...$data, 'primer_numero' => $primerNumero, 'es_costas' => $caso->esCostas()]);
+
+            $montoAnterior = (float) $caso->iguala;
+            $montoNuevo = (float) $plan['monto_cliente'];
+            $patrocinio = (float) ($caso->patrocinio_hih ? $caso->monto_patrocinio : 0) + $plan['monto_patrocinio'];
+            $profesional = $montoAnterior + $montoNuevo + ($caso->esCostas() ? 0 : $patrocinio);
+
+            $duracionMeses = filled($data['duracion_meses'] ?? null) ? (int) $data['duracion_meses'] : null;
+            $monto = fn (string $servicio, string $campo) => ($data[$servicio] ?? false) && filled($data[$campo] ?? null) ? (float) $data[$campo] : null;
+
+            // Constancia en la nota del proceso.
+            $nota = 'Reactivado el '.now()->format('d/m/Y').': proceso anterior '.self::bs($montoAnterior)
+                .' + nuevo '.self::bs($montoNuevo).' = '.self::bs($montoAnterior + $montoNuevo).' (plan de pagos '.$numeroPlan.').';
+
+            $caso->update([
+                ...DelitoSelect::datosParaGuardar($data),
+                'descripcion' => trim(($data['descripcion'] ?? '')."\n".$nota),
+                'apersonamiento' => ($data['apersonamiento'] ?? null) === self::APERSONAMIENTO_OTROS
+                    ? ($data['apersonamiento_otro'] ?? null)
+                    : ($data['apersonamiento'] ?? null),
+                ...CamposServicios::datos($data),
+                'monto_servicio_psicologia' => $monto('servicio_psicologia', 'monto_servicio_psicologia'),
+                'monto_servicio_trabajo_social' => $monto('servicio_trabajo_social', 'monto_servicio_trabajo_social'),
+                'monto_servicio_otro' => $monto('servicio_otro', 'monto_servicio_otro'),
+                'colitigantes' => array_values(array_map(
+                    fn (array $p) => ['nombre' => $p['nombre'] ?? null, 'ci' => $p['ci'] ?? null, 'extension' => $p['extension'] ?? null],
+                    array_filter($data['colitigantes'] ?? [], fn ($p) => filled($p['nombre'] ?? null)),
+                )) ?: null,
+                'iguala' => $montoAnterior + $montoNuevo,
+                'saldo' => (float) $caso->saldo + $montoNuevo,
+                // Para el desglose del total (Caso::desgloseMontos()):
+                // monto = iguala profesional nueva, con su patrocinio HiH.
+                'reactivaciones' => [...($caso->reactivaciones ?? []), [
+                    'fecha' => now()->toDateString(),
+                    'plan' => $numeroPlan,
+                    'monto' => (float) $plan['iguala'],
+                    'patrocinio' => (float) $plan['monto_patrocinio'],
+                ]],
+                'patrocinio_hih' => $patrocinio > 0,
+                'monto_patrocinio' => $patrocinio,
+                'porcentaje_patrocinio' => $patrocinio > 0 && $profesional > 0 ? round($patrocinio / $profesional * 100, 2) : null,
+                'comision_porcentaje' => filled($data['comision_porcentaje'] ?? null) ? (float) $data['comision_porcentaje'] : null,
+                'comision_monto' => filled($data['comision_monto'] ?? null) ? (float) $data['comision_monto'] : null,
+                'fecha_inicio' => $data['fecha_inicio'],
+                'duracion_meses' => $duracionMeses,
+                'fecha_fin' => self::fechaFinEstimada($duracionMeses, $data['fecha_inicio'] ?? null)?->toDateString(),
+                'estado' => EstadoCaso::Activo,
+            ]);
+
+            if (filled($data['personal'] ?? null)) {
+                $caso->personal()->sync($data['personal']);
+            }
+
+            // Anticipo del plan nuevo (PagoObserver descuenta el saldo).
+            if ($plan['pago_hoy'] > 0) {
+                Pago::create([
+                    'caso_id' => $caso->id,
+                    'cliente_id' => $cliente->id,
+                    'monto' => $plan['pago_hoy'],
+                    ...CamposPago::datos($data, tipoFijo: 'anticipo'),
+                    'fecha_pago' => now()->toDateString(),
+                    'nro_cuota' => $primerNumero,
+                    'nro_recibo' => Pago::siguienteRecibo(),
+                    'registrado_por' => auth()->user()?->username,
+                ]);
+            }
+
+            foreach ($plan['cuotas'] as $cuota) {
+                $caso->planesPago()->create([
+                    'plan' => $numeroPlan,
+                    'numero' => $cuota['numero'],
+                    'fecha' => $cuota['fecha']->toDateString(),
+                    'monto' => $cuota['monto'],
+                    'nuevo_saldo' => $cuota['nuevo_saldo'],
+                    'estado' => $cuota['pagada_hoy'] ? 'pagado' : 'pendiente',
+                    'creado_por' => auth()->user()?->username,
+                ]);
+            }
+
+            // "Saldo restante" de todas las cuotas (las del plan anterior y
+            // las nuevas), en orden, a partir del total del proceso.
+            $corriente = (float) $caso->iguala;
+
+            foreach ($caso->planesPago()->orderBy('numero')->get() as $fila) {
+                $corriente = round($corriente - (float) $fila->monto);
+                $fila->update(['nuevo_saldo' => max($corriente, 0)]);
+            }
+
+            // Documentos nuevos (opcionales): no cambia la marca de
+            // "documento pendiente" si no se adjunta ninguno.
+            if (collect($data['documentos'] ?? [])->contains(fn ($d) => filled($d['ruta'] ?? null))) {
+                self::guardarDocumentos($cliente, $caso, $data['documentos']);
+            }
+
+            return $caso->fresh();
+        });
+    }
+
+    /**
      * Reparto y plan de pagos a partir de los datos del paso 3. Lo usan la
      * vista previa y crear(), así lo que se ve es exactamente lo que se
      * guarda.
@@ -933,7 +1119,8 @@ class ClienteCasoWizard
             : $maximoCuotas;
 
         $cuotas = [];
-        $siguienteNumero = 1;
+        // Reactivar: el plan nuevo sigue la numeración del anterior.
+        $siguienteNumero = max((int) ($datos['primer_numero'] ?? 1), 1);
 
         if ($pagoHoy > 0) {
             $cuotas[] = [
@@ -978,6 +1165,8 @@ class ClienteCasoWizard
             'monto_cliente' => $montoCliente,
             'pago_hoy' => $pagoHoy,
             'saldo_cliente' => $saldoCliente,
+            'comision_porcentaje' => (float) ($datos['comision_porcentaje'] ?? 0),
+            'comision_monto' => (float) ($datos['comision_monto'] ?? 0),
             'cuotas' => $cuotas,
         ];
     }
@@ -987,10 +1176,11 @@ class ClienteCasoWizard
      */
     protected static function datosPlan(Get $get): array
     {
-        return collect(['iguala', 'patrocinio_hih', 'monto_patrocinio_hih', 'anticipo', 'duracion_meses', 'numero_cuotas', 'fecha_primera_cuota'])
+        return collect(['iguala', 'patrocinio_hih', 'monto_patrocinio_hih', 'anticipo', 'duracion_meses', 'numero_cuotas', 'fecha_primera_cuota', 'comision_porcentaje', 'comision_monto'])
             ->mapWithKeys(fn (string $campo) => [$campo => $get($campo)])
             // Proceso de costas y costos: el patrocinio también se cobra (ver plan()).
             ->put('es_costas', filled($get('monto_origen_costas')))
+            ->put('primer_numero', $get('primer_numero_cuota'))
             ->all();
     }
 
@@ -1078,6 +1268,8 @@ class ClienteCasoWizard
             // Iguala menos anticipo; "Pagado" es el total de pagos vigentes.
             'saldo_cliente' => (float) $caso->saldo,
             'pagado' => (float) $caso->pagos()->sum('monto'),
+            'comision_porcentaje' => (float) $caso->comision_porcentaje,
+            'comision_monto' => (float) $caso->comision_monto,
             'cuotas' => $conCuotas
                 ? $caso->planesPago()->orderBy('numero')->get()->map(fn ($cuota) => [
                     'numero' => $cuota->numero,
@@ -1135,6 +1327,19 @@ class ClienteCasoWizard
 
         $html .= $filaResumen('Saldo', $bs($plan['saldo_cliente']), fuerte: true);
 
+        // Comisión (los dos campos del paso 3, tal cual se cargaron), una
+        // línea cada uno y solo si no es 0.
+        $comisionPorcentaje = (float) ($plan['comision_porcentaje'] ?? 0);
+        $comisionMonto = (float) ($plan['comision_monto'] ?? 0);
+
+        if ($comisionPorcentaje > 0) {
+            $html .= $filaResumen('Comisión (%)', rtrim(rtrim(number_format($comisionPorcentaje, 2), '0'), '.').'%');
+        }
+
+        if ($comisionMonto > 0) {
+            $html .= $filaResumen('Comisión (Bs.)', $bs($comisionMonto));
+        }
+
         if ($plan['cuotas'] !== []) {
             $html .= '<tr><td colspan="4" style="padding:6px 0;"></td></tr>';
             $html .= '<tr style="border-bottom:1px solid rgb(128 128 128 / .3);">'
@@ -1150,6 +1355,40 @@ class ClienteCasoWizard
         }
 
         return new HtmlString($html.'</tbody></table></div>');
+    }
+
+    /**
+     * Desglose del total de un caso reactivado (ver Caso::desgloseMontos()):
+     * una línea por el proceso original y por cada reactivación, con el
+     * patrocinio HiH y su porcentaje solo cuando no es 0. Null si el caso
+     * nunca se reactivó.
+     */
+    public static function desgloseHtml(Caso $caso): ?HtmlString
+    {
+        $filas = $caso->desgloseMontos();
+
+        if ($filas === []) {
+            return null;
+        }
+
+        $celda = 'padding:3px 8px;text-align:left;white-space:nowrap;';
+        $html = '<table style="border-collapse:collapse;font-size:.875rem;"><tbody>';
+        $total = 0.0;
+
+        foreach ($filas as $f) {
+            $total += $f['monto'];
+            $hih = $f['patrocinio'] > 0
+                ? 'Patrocinio HiH '.rtrim(rtrim(number_format($f['porcentaje'], 2), '0'), '.').'%: '.self::bs($f['patrocinio'])
+                : '';
+            $html .= '<tr><td style="'.$celda.'color:#666;">'.e($f['etiqueta']).'</td>'
+                .'<td style="'.$celda.'">'.e(self::bs($f['monto'])).'</td>'
+                .'<td style="'.$celda.'color:#666;">'.e($hih).'</td></tr>';
+        }
+
+        $html .= '<tr style="border-top:1px solid rgb(128 128 128 / .3);"><td style="'.$celda.'font-weight:bold;">Total</td>'
+            .'<td style="'.$celda.'font-weight:bold;">'.e(self::bs($total)).'</td><td></td></tr>';
+
+        return new HtmlString($html.'</tbody></table>');
     }
 
     /**

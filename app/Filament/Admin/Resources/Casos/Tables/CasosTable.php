@@ -96,6 +96,7 @@ class CasosTable
                     CasoActions::informeRapido(),
                     CasoActions::cerrar(),
                     CasoActions::reactivar(),
+                    CasoActions::reactivarPendiente(),
                     CasoActions::informeCierrePdf(),
                     CasoActions::eliminar(),
                 ])->hidden(fn (Caso $record) => $record->trashed()),

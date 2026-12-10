@@ -199,12 +199,66 @@ class CasoActions
             ->label('Reactivar')
             ->icon('heroicon-o-arrow-path')
             ->color('warning')
-            ->visible(fn (Caso $record) => (bool) $record->estado?->esCerrado())
+            // Pendiente (falta iniciar costas y costos): reactivarPendiente().
+            ->visible(fn (Caso $record) => $record->estado === EstadoCaso::Cerrado)
             ->requiresConfirmation()
             ->action(function (Caso $record): void {
                 $record->update(['estado' => EstadoCaso::Activo]);
                 Notification::make()->title('Caso reactivado')->success()->send();
             });
+    }
+
+    /**
+     * "Reactivar" de un caso Pendiente: abre en la ficha del cliente los 4
+     * pasos con lo que ya tenía el caso (EditCliente::reactivarCasoAction()).
+     */
+    public static function reactivarPendiente(): Action
+    {
+        return Action::make('reactivarPendiente')
+            ->label('Reactivar')
+            ->icon('heroicon-o-arrow-path')
+            ->color('warning')
+            ->visible(fn (Caso $record) => $record->estado === EstadoCaso::Pendiente && ! $record->trashed())
+            // Con saldo pendiente no se puede reactivar: en lugar del
+            // asistente, un aviso con "Ir a pagar" (pestaña Pagos del caso).
+            ->url(fn (Caso $record): ?string => self::tieneSaldo($record) ? null : self::urlReactivarPendiente($record))
+            ->modalHeading('No se puede reactivar todavía')
+            ->modalDescription(fn (Caso $record): string => 'El caso N° '.$record->id.' tiene un saldo pendiente de Bs. '
+                .number_format((float) $record->saldo, 0, '', '').'. Primero debe pagarse el saldo; después se puede reactivar.')
+            ->modalIcon('heroicon-o-banknotes')
+            ->modalIconColor('warning')
+            ->modalWidth('md')
+            ->modalSubmitActionLabel('Ir a pagar')
+            ->modalCancelActionLabel('Cancelar')
+            ->action(function (Caso $record, $livewire): void {
+                $livewire->redirect(self::urlPagarSaldo($record));
+            });
+    }
+
+    /** ¿Le queda saldo por pagar? (impide reactivar un caso pendiente). */
+    public static function tieneSaldo(Caso $caso): bool
+    {
+        return round((float) $caso->saldo) > 0;
+    }
+
+    /**
+     * Pestaña Pagos del caso, para pagar el saldo. Si no quedó ninguna
+     * cuota pendiente donde registrarlo, se agrega una con el saldo (ver
+     * PlanPagoRecalculo::recalcular()).
+     */
+    public static function urlPagarSaldo(Caso $caso): string
+    {
+        if (self::tieneSaldo($caso) && ! \App\Filament\Admin\Support\PlanPagoRecalculo::proximaCuota($caso)) {
+            \App\Filament\Admin\Support\PlanPagoRecalculo::recalcular($caso->fresh());
+        }
+
+        return \App\Filament\Admin\Resources\Casos\CasoResource::getUrl('edit', ['record' => $caso]).'?relation=0';
+    }
+
+    public static function urlReactivarPendiente(Caso $caso): string
+    {
+        return \App\Filament\Admin\Resources\Clientes\ClienteResource::getUrl('edit', ['record' => $caso->cliente_id])
+            .'?'.http_build_query(['action' => 'reactivarCaso', 'actionArguments' => ['caso' => $caso->getKey()]]);
     }
 
     public static function informeCierrePdf(): Action
