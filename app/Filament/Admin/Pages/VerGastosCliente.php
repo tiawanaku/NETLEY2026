@@ -90,7 +90,8 @@ class VerGastosCliente extends RegistrarGastos
     /** Clientes con al menos un movimiento (aunque su caso ya esté cerrado). */
     protected function consultaClientes(): Builder
     {
-        return Cliente::query()->whereIn('id', GastoJudicial::query()->select('cliente_id'));
+        // Un abogado: solo los gastos de sus casos (ver AlcancePersonal).
+        return Cliente::query()->whereIn('id', \App\Support\AlcancePersonal::delCasoDelAbogado(GastoJudicial::query())->select('cliente_id'));
     }
 
     public function getClienteProperty(): ?Cliente
@@ -106,7 +107,7 @@ class VerGastosCliente extends RegistrarGastos
     public function getCasoProperty(): ?\App\Models\Caso
     {
         return $this->cliente && $this->casoId
-            ? $this->cliente->casos()->withTrashed()->with('delito')->find($this->casoId)
+            ? \App\Support\AlcancePersonal::casosDelAbogado($this->cliente->casos()->withTrashed()->getQuery())->with('delito')->find($this->casoId)
             : null;
     }
 
@@ -128,7 +129,7 @@ class VerGastosCliente extends RegistrarGastos
             ->whereColumn('gastos_judiciales.caso_id', 'casos.id')
             ->where('tipo', $tipo);
 
-        return $this->cliente->casos()
+        return \App\Support\AlcancePersonal::casosDelAbogado($this->cliente->casos()->getQuery())
             ->where(fn ($q) => $q->where('estado', '!=', \App\Enums\EstadoCaso::Cerrado)->orWhereHas('gastos'))
             ->with(['personal', 'delito', 'delitosDenunciados', 'planesPago', 'casosDerivados'])
             ->withCount('gastos as movimientos')
@@ -172,7 +173,7 @@ class VerGastosCliente extends RegistrarGastos
         // con sus totales; "Ver" abre el detalle de cada ingreso y gasto.
         // La clave de la fila es el menor id del grupo (para las acciones).
         return $table
-            ->query(GastoJudicial::query()
+            ->query(\App\Support\AlcancePersonal::delCasoDelAbogado(GastoJudicial::query())
                 ->selectRaw("MIN(gastos_judiciales.id) as id, gastos_judiciales.personal_id, gastos_judiciales.fecha,
                     SUM(CASE WHEN gastos_judiciales.tipo = 'gasto' THEN 0 ELSE gastos_judiciales.monto END) as ingresos,
                     SUM(CASE WHEN gastos_judiciales.tipo = 'gasto' THEN gastos_judiciales.monto ELSE 0 END) as gastos")
@@ -225,7 +226,7 @@ class VerGastosCliente extends RegistrarGastos
     /** Ingresos y gastos de un responsable en una fecha (fila de la vista General). */
     protected static function movimientosDelDia(GastoJudicial $record): \Illuminate\Support\Collection
     {
-        return GastoJudicial::query()
+        return \App\Support\AlcancePersonal::delCasoDelAbogado(GastoJudicial::query())
             ->with(['cliente', 'caso'])
             ->whereDate('fecha', $record->fecha)
             ->when($record->personal_id, fn ($q, $id) => $q->where('personal_id', $id), fn ($q) => $q->whereNull('personal_id'))

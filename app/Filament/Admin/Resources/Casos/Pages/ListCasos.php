@@ -22,7 +22,15 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class ListCasos extends ListRecords
 {
-    use \App\Filament\Admin\Concerns\BusquedaPorCampo;
+    use \App\Filament\Admin\Concerns\BusquedaPorCampo {
+        opcionesBusqueda as opcionesBusquedaClientes;
+    }
+
+    /** Los campos de clientes ejecutivos y, además, "Contraparte" (ver CasosTable). */
+    public function opcionesBusqueda(): array
+    {
+        return $this->opcionesBusquedaClientes() + ['contraparte' => 'Contraparte'];
+    }
 
     // Ruta de navegación por secciones, sin el título repetido (ver Support\Migas).
     use \App\Filament\Admin\Concerns\MigasDeNavegacion;

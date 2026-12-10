@@ -1174,3 +1174,22 @@
 /* Pestañas propias (ej. Actuados realizados: Diario / Anteriores) con el mismo
    aspecto que las del proceso: centradas y del ancho de sus opciones. */
 .fi-tabs.netley-tabs-centro { width: fit-content; margin-inline: auto; }
+
+/* Cita elegida en el calendario de la Agenda, en la pestaña "Citas" del caso
+   (ver CitasRelationManager::recordClasses). Celeste suave. */
+.fi-ta-row.netley-cita-resaltada,
+.fi-ta-row.netley-cita-resaltada > td {
+    background-color: #e0f2fe !important;
+}
+.fi-ta-row.netley-cita-resaltada > td {
+    font-weight: 600;
+    border-top: 1px solid #7dd3fc;
+    border-bottom: 1px solid #7dd3fc;
+}
+.fi-ta-row.netley-cita-resaltada > td:first-child {
+    box-shadow: inset 5px 0 0 #38bdf8;
+}
+.dark .fi-ta-row.netley-cita-resaltada,
+.dark .fi-ta-row.netley-cita-resaltada > td {
+    background-color: rgba(56, 189, 248, .18) !important;
+}

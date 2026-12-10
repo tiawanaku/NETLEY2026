@@ -85,7 +85,8 @@ class RegistrarGastos extends Page implements HasTable
     /** Casos a los que se pueden asignar gastos: activos y que no sean de costas y costos. */
     public static function casosElegibles(): Builder
     {
-        return Caso::query()->where('estado', EstadoCaso::Activo)->whereNull('caso_origen_id');
+        // Un abogado: solo sus casos (ver AlcancePersonal).
+        return \App\Support\AlcancePersonal::casosDelAbogado(Caso::query()->where('estado', EstadoCaso::Activo)->whereNull('caso_origen_id'));
     }
 
     /** @return array<int, string> */
@@ -102,14 +103,14 @@ class RegistrarGastos extends Page implements HasTable
 
     public function getClienteProperty(): ?Cliente
     {
-        return $this->clienteId ? Cliente::find($this->clienteId) : null;
+        return $this->clienteId ? \App\Support\AlcancePersonal::clientesDelAbogado(Cliente::query())->find($this->clienteId) : null;
     }
 
     /** @return Collection<int, GastoJudicial> */
     public function getMovimientosProperty(): Collection
     {
         return $this->clienteId
-            ? GastoJudicial::query()->where('cliente_id', $this->clienteId)->with(['personal', 'caso'])->orderByDesc('fecha')->orderByDesc('id')->get()
+            ? \App\Support\AlcancePersonal::delCasoDelAbogado(GastoJudicial::query())->where('cliente_id', $this->clienteId)->with(['personal', 'caso'])->orderByDesc('fecha')->orderByDesc('id')->get()
             : collect();
     }
 
@@ -507,7 +508,7 @@ class RegistrarGastos extends Page implements HasTable
     /** Movimiento del cliente elegido (null si no es suyo). */
     protected function movimiento(array $arguments): ?GastoJudicial
     {
-        return GastoJudicial::query()->where('cliente_id', $this->clienteId)->find($arguments['id'] ?? 0);
+        return \App\Support\AlcancePersonal::delCasoDelAbogado(GastoJudicial::query())->where('cliente_id', $this->clienteId)->find($arguments['id'] ?? 0);
     }
 
     /**

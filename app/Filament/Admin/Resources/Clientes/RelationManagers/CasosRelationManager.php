@@ -95,9 +95,7 @@ class CasosRelationManager extends RelationManager
                 Action::make('ver')
                     ->label('Ver')
                     ->icon('heroicon-o-eye')
-                    // Pendiente de costas: en su lugar va "Iniciar costas y costos";
-                    // cerrado sin costas: los dos.
-                    ->visible(fn (Caso $record): bool => ! $record->requiereCostasYCostos() || $record->estado === \App\Enums\EstadoCaso::Cerrado)
+                    // Siempre visible: también junto a "Iniciar costas y costos".
                     ->url(fn ($record) => CasoResource::getUrl('edit', ['record' => $record])),
                 // Caso cerrado y ganado con patrocinio HiH: en lugar de "Ver",
                 // mientras no se inicie, abre "Nuevo proceso" en la ficha del

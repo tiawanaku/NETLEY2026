@@ -41,7 +41,8 @@ class RecibosAnulados extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return auth()->user()?->puede('pagos') ?? false;
+        // No es del menú de abogados y muestra los pagos de todos: un abogado no entra.
+        return (auth()->user()?->puede('pagos') ?? false) && \App\Support\AlcancePersonal::abogado() === null;
     }
 
     public function getTitle(): string

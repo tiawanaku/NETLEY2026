@@ -78,6 +78,9 @@ class SaldosPorCobrar extends Page implements HasTable
                 ->whereIn('resultado', CierreCasoSchema::CON_PERDIDA)
                 ->where('perdida', '>', 0)
                 ->whereHas('caso')
+                // Abogado / procuradora: solo los casos que le tocan (ver AlcancePersonal).
+                ->when(\App\Support\AlcancePersonal::idsRelevantes(auth()->user()), fn (Builder $q, array $ids) => $q
+                    ->whereHas('caso.personal', fn (Builder $p) => $p->whereIn('personal.id', $ids)))
                 ->with(['caso.cliente', 'caso.delito']))
             // Búsqueda con el selector "buscar por" (cliente del caso o NUREJ / CUD).
             ->searchable()

@@ -82,7 +82,7 @@ class VerPagos extends Page
                 ->label('Resumen por gestión, mes y abogado')
                 ->icon('heroicon-o-chart-bar')
                 ->color('gray')
-                ->visible(fn (): bool => $this->cliente === null && PagoResource::canViewAny())
+                ->visible(fn (): bool => $this->cliente === null && PagoResource::canAccess())
                 ->url(fn (): string => PagoResource::getUrl('index')),
         ];
     }

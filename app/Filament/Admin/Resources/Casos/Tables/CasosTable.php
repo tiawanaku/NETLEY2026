@@ -26,11 +26,22 @@ class CasosTable
             // Búsqueda con el selector "buscar en" (Todos, ID cliente, Nombre, CI,
             // Teléfono, NUREJ, CUD): ver App\Support\BusquedaClientes.
             ->searchable()
-            ->searchUsing(fn (\Illuminate\Database\Eloquent\Builder $query, string $search, $livewire) => \App\Support\BusquedaClientes::casos($query, $search, $livewire->campoBusqueda ?? 'todos'))
+            // Además "Contraparte" (nombre, CI, abogado o teléfono de la contraparte).
+            ->searchUsing(fn (\Illuminate\Database\Eloquent\Builder $query, string $search, $livewire) => \App\Support\BusquedaClientes::casos($query, $search, $livewire->campoBusqueda ?? 'todos', conContraparte: true))
             ->columns([
                 TextColumn::make('cliente.nombre_completo')
                     ->label('Cliente')
                     ->searchable(['nombres', 'ap_paterno']),
+                // Nombre(s) de la contraparte, uno por línea (con su CI si lo tiene).
+                TextColumn::make('contraparte_lista')
+                    ->label('Contraparte')
+                    ->state(fn (Caso $record): array => collect($record->contraparteCargada())
+                        ->map(fn (array $p) => trim(($p['nombre'] ?? '') ?: 'Sin nombre').(filled($p['ci'] ?? null) ? ' (CI '.$p['ci'].')' : ''))
+                        ->all())
+                    ->listWithLineBreaks()
+                    ->limitList(2)
+                    ->placeholder('—')
+                    ->toggleable(),
                 TextColumn::make('especialidad')->label('Materia legal')->badge()->state(fn ($record) => $record->especialidad ?? $record->materia_texto),
                 TextColumn::make('delito.delito')
                     ->label('Delito')

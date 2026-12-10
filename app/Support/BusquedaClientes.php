@@ -56,7 +56,7 @@ class BusquedaClientes
     }
 
     /** Sobre una consulta de Caso (Seguimiento): datos del cliente o del caso. */
-    public static function casos(Builder $query, string $texto, ?string $campo): Builder
+    public static function casos(Builder $query, string $texto, ?string $campo, bool $conContraparte = false): Builder
     {
         $texto = trim($texto);
 
@@ -64,9 +64,14 @@ class BusquedaClientes
             return $query;
         }
 
+        // Lista de casos: "Contraparte" como campo propio, y también en "Todos".
+        if ($conContraparte && $campo === 'contraparte') {
+            return $query->whereIn($query->getModel()->qualifyColumn('id'), self::casosPorContraparte($texto));
+        }
+
         $campo = self::campoValido($campo);
 
-        $query->where(function (Builder $q) use ($texto, $campo) {
+        $query->where(function (Builder $q) use ($texto, $campo, $conContraparte) {
             if (in_array($campo, ['nurej', 'cud'], true)) {
                 self::condicionCodigo($q, $texto, $campo);
 
@@ -77,6 +82,10 @@ class BusquedaClientes
 
             if ($campo === 'todos') {
                 $q->orWhere(fn (Builder $c) => self::condicionCodigo($c, $texto, 'todos'));
+
+                if ($conContraparte) {
+                    $q->orWhereIn($q->getModel()->qualifyColumn('id'), self::casosPorContraparte($texto));
+                }
             }
         });
 
@@ -85,6 +94,45 @@ class BusquedaClientes
         }
 
         return $query;
+    }
+
+    /**
+     * IDs de los casos cuya contraparte (nombre, CI, abogado o teléfono)
+     * contiene todas las palabras buscadas, sin distinguir mayúsculas ni
+     * tildes. Se filtra en PHP porque la columna es JSON (con las tildes
+     * escapadas, un LIKE no las encontraría).
+     *
+     * @return array<int, int>
+     */
+    public static function casosPorContraparte(string $texto): array
+    {
+        $normalizar = fn (string $v): string => mb_strtolower(\Illuminate\Support\Str::ascii($v));
+        $palabras = array_filter(preg_split('/\s+/', $normalizar(trim($texto))));
+
+        if ($palabras === []) {
+            return [];
+        }
+
+        return \App\Models\Caso::withTrashed()
+            ->whereNotNull('contraparte')
+            ->get(['id', 'contraparte'])
+            ->filter(function ($caso) use ($palabras, $normalizar): bool {
+                foreach ($caso->contraparte ?? [] as $persona) {
+                    if (! is_array($persona)) {
+                        continue;
+                    }
+
+                    $datos = $normalizar(implode(' ', array_map(fn ($v) => is_scalar($v) ? (string) $v : '', $persona)));
+
+                    if (collect($palabras)->every(fn (string $p) => str_contains($datos, $p))) {
+                        return true;
+                    }
+                }
+
+                return false;
+            })
+            ->pluck('id')
+            ->all();
     }
 
     /** Condición sobre un Cliente según el campo elegido. */

@@ -92,7 +92,7 @@ class AgendaCalendario extends Page
 
         if ($casoId) {
             // Pestañas del caso: Pagos (0), Documentos (1), Datos judiciales (2), Citas (3).
-            return \App\Filament\Admin\Resources\Casos\CasoResource::getUrl('edit', ['record' => $casoId]).'?relation=3';
+            return \App\Filament\Admin\Resources\Casos\CasoResource::getUrl('edit', ['record' => $casoId]).'?relation=3&cita='.$cita->getKey();
         }
 
         $consulta = $cita->consulta;

@@ -65,7 +65,8 @@ class VerGastos extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        return auth()->user()?->puede('gastos_judiciales') ?? false;
+        // No es del menú de abogados y muestra los gastos de todos: un abogado no entra.
+        return (auth()->user()?->puede('gastos_judiciales') ?? false) && \App\Support\AlcancePersonal::abogado() === null;
     }
 
     public function getTitle(): string

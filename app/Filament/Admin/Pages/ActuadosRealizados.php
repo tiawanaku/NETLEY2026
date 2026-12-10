@@ -100,6 +100,9 @@ class ActuadosRealizados extends Page implements HasTable
         return ActuadoCaso::query()
             ->whereNotNull('origen_id')
             ->whereHas('caso')
+            // Abogado / procuradora: solo los casos que le tocan (ver AlcancePersonal).
+            ->when(\App\Support\AlcancePersonal::idsRelevantes(auth()->user()), fn (Builder $q, array $ids) => $q
+                ->whereHas('caso.personal', fn (Builder $p) => $p->whereIn('personal.id', $ids)))
             ->when($vista === 'anteriores',
                 fn (Builder $q) => $q->whereDate('fecha', '<', $hoy),
                 fn (Builder $q) => $q->whereDate('fecha', $hoy));

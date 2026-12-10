@@ -40,6 +40,25 @@ class CitasRelationManager extends RelationManager
 
     protected static string|\BackedEnum|null $icon = 'heroicon-o-calendar-days';
 
+    /** Cita a resaltar: la que se eligió en el calendario de la Agenda (?cita=ID). */
+    public ?int $citaResaltada = null;
+
+    public function mount(): void
+    {
+        parent::mount();
+
+        // La tabla carga en diferido (petición de Livewire aparte), así que el
+        // ?cita= de la página llega en el Referer, no en la propia petición.
+        $cita = request()->query('cita');
+
+        if (! is_numeric($cita)) {
+            parse_str((string) parse_url((string) request()->header('Referer'), PHP_URL_QUERY), $query);
+            $cita = $query['cita'] ?? null;
+        }
+
+        $this->citaResaltada = is_numeric($cita) ? (int) $cita : null;
+    }
+
     public function table(Table $table): Table
     {
         /** @var Caso $caso */
@@ -97,6 +116,7 @@ class CitasRelationManager extends RelationManager
                         default => 'warning',
                     }),
             ])
+            ->recordClasses(fn (Cita $record) => (int) $record->getKey() === $this->citaResaltada ? 'netley-cita-resaltada' : null)
             // Pendientes: la más próxima primero. Cerradas: la más reciente primero.
             ->defaultSort('fecha', static::cerradas() ? 'desc' : 'asc')
             ->headerActions(static::cerradas() ? [] : [

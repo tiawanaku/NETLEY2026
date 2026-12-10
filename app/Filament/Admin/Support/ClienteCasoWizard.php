@@ -1074,7 +1074,10 @@ class ClienteCasoWizard
             'iguala_netley' => $esCostas ? (float) $caso->iguala - $hih : (float) $caso->iguala,
             'monto_cliente' => (float) $caso->iguala,
             'pago_hoy' => $anticipo,
-            'saldo_cliente' => (float) $caso->iguala - $anticipo,
+            // Saldo actual del caso (baja con cada cuota pagada), no solo
+            // Iguala menos anticipo; "Pagado" es el total de pagos vigentes.
+            'saldo_cliente' => (float) $caso->saldo,
+            'pagado' => (float) $caso->pagos()->sum('monto'),
             'cuotas' => $conCuotas
                 ? $caso->planesPago()->orderBy('numero')->get()->map(fn ($cuota) => [
                     'numero' => $cuota->numero,
@@ -1124,6 +1127,12 @@ class ClienteCasoWizard
         $html .= $filaResumen('Iguala Netley', $bs($plan['iguala_netley'] ?? $plan['monto_cliente']), fuerte: true);
 
         $html .= $filaResumen('Anticipo', $bs($plan['pago_hoy']));
+
+        // Caso ya creado (planDeCaso): total pagado hasta hoy.
+        if (isset($plan['pagado'])) {
+            $html .= $filaResumen('Total pagado', $bs($plan['pagado']));
+        }
+
         $html .= $filaResumen('Saldo', $bs($plan['saldo_cliente']), fuerte: true);
 
         if ($plan['cuotas'] !== []) {

@@ -8,8 +8,12 @@ use App\Http\Middleware\ExigirCambioContrasena;
 use App\Filament\Admin\Pages\Dashboard;
 use App\Filament\Admin\Pages\AgendaCalendario;
 use App\Filament\Admin\Pages\NuevoPago;
+use App\Filament\Admin\Pages\RegistrarGastos;
+use App\Filament\Admin\Pages\VerGastosCliente;
+use App\Filament\Admin\Pages\SaldosPorCobrar;
 use App\Filament\Admin\Pages\VerActuadosRealizar;
 use App\Filament\Admin\Pages\SeguimientoDiario;
+use App\Filament\Admin\Resources\Casos\CasoResource;
 use App\Filament\Admin\Resources\Citas\CitaResource;
 use App\Filament\Admin\Resources\Clientes\ClienteResource;
 use App\Filament\Admin\Resources\Consultas\ConsultaResource;
@@ -75,6 +79,12 @@ class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::BODY_END,
                 fn (): HtmlString => new HtmlString('<script>'.File::get(resource_path('js/filament/enter-navigation.js')).'</script>'),
             )
+            // Cita elegida en el calendario: se resalta y se lleva la vista
+            // hasta ella en la ficha del caso (ver CitasRelationManager).
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn (): HtmlString => new HtmlString('<script>'.File::get(resource_path('js/filament/cita-resaltada.js')).'</script>'),
+            )
             // Selector "buscar por" a la izquierda de la barra de búsqueda de
             // las tablas de Clientes ejecutivos, Pagos y Gastos judiciales
             // (ver Concerns\BusquedaPorCampo y Support\BusquedaClientes).
@@ -134,9 +144,20 @@ class AdminPanelProvider extends PanelProvider
             )
             // Abogados: menú lateral fijo, por secciones: Escritorio, Consultas (Nuevas
             // consultas, Agendados), Cliente Ejecutivo, Seguimiento (Registrar y Ejecutar actuados),
-            // Pagos (Registrar pagos) y Agenda (los datos de cada pantalla
+            // Pagos (Registrar pagos, Saldos por cobrar), Gastos judiciales y Agenda (los datos de cada pantalla
             // se limitan a lo suyo, ver AlcancePersonal). El resto de roles,
             // el menú de siempre.
+            // Abogados: el menú lateral aparece con todas las secciones cerradas
+            // al entrar. Filament recuerda en el navegador qué secciones se
+            // abrieron (localStorage "collapsedGroups") y solo usa ->collapsed()
+            // cuando no hay nada guardado: se borra una vez por sesión de la
+            // pestaña, así las que el abogado abra después quedan abiertas.
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn (): string|HtmlString => AlcancePersonal::abogado() === null ? '' : new HtmlString(
+                    "<script>try{if(!sessionStorage.getItem('netley-menu-cerrado')){localStorage.removeItem('collapsedGroups');sessionStorage.setItem('netley-menu-cerrado','1');}}catch(e){}</script>"
+                ),
+            )
             ->navigation(function (NavigationBuilder $builder): NavigationBuilder|bool {
                 if (AlcancePersonal::abogado() === null) {
                     return true;
@@ -151,7 +172,7 @@ class AdminPanelProvider extends PanelProvider
                             ->isActiveWhen(fn (): bool => request()->routeIs(Dashboard::getRouteName())),
                     ])
                     ->groups([
-                        NavigationGroup::make('Consultas')->items([
+                        NavigationGroup::make('Consultas')->collapsed()->items([
                             NavigationItem::make('Nuevas consultas')
                                 ->icon('heroicon-o-inbox-arrow-down')
                                 ->url(ConsultaResource::getUrl('index').'?tab=nuevas')
@@ -160,16 +181,30 @@ class AdminPanelProvider extends PanelProvider
                                 ->icon('heroicon-o-chat-bubble-left-right')
                                 ->url(ConsultaResource::getUrl('index').'?tab=agendados')
                                 ->isActiveWhen(fn (): bool => ConsultaResource::pestanaActual() === 'agendados'),
+                            NavigationItem::make('Consultas cerradas')
+                                ->icon('heroicon-o-chat-bubble-left-right')
+                                ->url(ConsultaResource::getUrl('index').'?tab=cerradas')
+                                ->isActiveWhen(fn (): bool => ConsultaResource::pestanaActual() === 'cerradas'),
                         ]),
-                        NavigationGroup::make('Cliente Ejecutivo')->items([
+                        NavigationGroup::make('Cliente Ejecutivo')->collapsed()->items([
                             NavigationItem::make('Clientes ejecutivos')
                                 ->icon('heroicon-o-identification')
                                 ->url(ClienteResource::getUrl('index'))
                                 ->isActiveWhen(fn (): bool => request()->routeIs(ClienteResource::getRouteBaseName().'.*')),
+                            // Casos: solo los suyos (CasoResource usa ScopesToAssignedAbogado).
+                            NavigationItem::make('Casos cerrados')
+                                ->icon('heroicon-o-archive-box')
+                                ->url(CasoResource::getUrl('index').'?tab=cerrados')
+                                ->isActiveWhen(fn (): bool => CasoResource::pestanaActual() === 'cerrados'),
+                            NavigationItem::make('Casos eliminados')
+                                ->icon('heroicon-o-trash')
+                                ->url(CasoResource::getUrl('index').'?tab=eliminados')
+                                ->visible(fn (): bool => auth()->user()?->puede('eliminar') ?? false)
+                                ->isActiveWhen(fn (): bool => CasoResource::pestanaActual() === 'eliminados'),
                         ]),
                         // Registrar / Ejecutar actuados: solo sus casos (ver ListaSeguimientoCasos
                         // y VerActuadosRealizar).
-                        NavigationGroup::make('Seguimiento')->items([
+                        NavigationGroup::make('Seguimiento')->collapsed()->items([
                             NavigationItem::make('Registrar actuados')
                                 ->icon('heroicon-o-clipboard-document-check')
                                 ->url(SeguimientoDiario::getUrl())
@@ -181,13 +216,31 @@ class AdminPanelProvider extends PanelProvider
                                 ->isActiveWhen(fn (): bool => request()->routeIs(VerActuadosRealizar::getRouteName()))
                                 ->visible(fn (): bool => VerActuadosRealizar::canAccess()),
                         ]),
-                        NavigationGroup::make('Pagos')->items([
+                        NavigationGroup::make('Pagos')->collapsed()->items([
                             NavigationItem::make('Registrar pagos')
                                 ->icon('heroicon-o-banknotes')
                                 ->url(NuevoPago::getUrl())
                                 ->isActiveWhen(fn (): bool => request()->routeIs(NuevoPago::getRouteName())),
+                            NavigationItem::make('Saldos por cobrar')
+                                ->icon('heroicon-o-exclamation-circle')
+                                ->url(SaldosPorCobrar::getUrl())
+                                ->isActiveWhen(fn (): bool => request()->routeIs(SaldosPorCobrar::getRouteName()))
+                                ->visible(fn (): bool => SaldosPorCobrar::canAccess()),
                         ]),
-                        NavigationGroup::make('Agenda')->items([
+                        // Gastos judiciales: solo los de sus casos (ver RegistrarGastos / VerGastosCliente).
+                        NavigationGroup::make('Gastos judiciales')->collapsed()->items([
+                            NavigationItem::make('Registrar gastos')
+                                ->icon('heroicon-o-receipt-percent')
+                                ->url(RegistrarGastos::getUrl())
+                                ->isActiveWhen(fn (): bool => request()->routeIs(RegistrarGastos::getRouteName()))
+                                ->visible(fn (): bool => RegistrarGastos::canAccess()),
+                            NavigationItem::make('Ver gastos')
+                                ->icon('heroicon-o-eye')
+                                ->url(VerGastosCliente::getUrl())
+                                ->isActiveWhen(fn (): bool => request()->routeIs(VerGastosCliente::getRouteName()))
+                                ->visible(fn (): bool => VerGastosCliente::canAccess()),
+                        ]),
+                        NavigationGroup::make('Agenda')->collapsed()->items([
                             NavigationItem::make('Calendario')
                                 ->icon('heroicon-o-calendar-days')
                                 ->url(AgendaCalendario::getUrl())
