@@ -1,0 +1,40 @@
+name: Desplegar a producción (SSH)
+
+# DESACTIVADO: hoy el despliegue lo hace el cron del servidor (deploy-cron.sh)
+# cada 5 minutos. Este workflow solo corre a mano (Actions -> Run workflow)
+# y necesita los secretos SSH_HOST, SSH_USER, SSH_PORT y SSH_KEY.
+#
+# Para activarlo en cada push, cuando BanaHost confirme el puerto SSH,
+# agregar debajo de "on:":
+#   push:
+#     branches: [main]
+#
+# Ejecuta el mismo deploy-cron.sh que el cron (mismo lock y mismo estado),
+# así que nunca despliegan los dos a la vez ni se repite un despliegue.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: produccion
+  cancel-in-progress: false
+
+jobs:
+  desplegar:
+    name: agenda.netley.site + netley.bo
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Desplegar por SSH
+        uses: appleboy/ssh-action@v1.2.2
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          port: ${{ secrets.SSH_PORT }}
+          key: ${{ secrets.SSH_KEY }}
+          command_timeout: 15m
+          script: |
+            set -euo pipefail
+            mkdir -p ~/logs
+            cd ~/agenda_app
+            git fetch --quiet origin main
+            /bin/bash -c "$(git show origin/main:deploy-cron.sh)" 2>&1 | tee -a ~/logs/deploy.log
