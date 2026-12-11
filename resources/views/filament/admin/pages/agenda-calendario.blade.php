@@ -64,9 +64,7 @@
             $nombre = $esClienteEjecutivo
                 ? ($cita->caso?->cliente?->nombre_completo ?? 'Caso #'.$cita->caso_id)
                 : ($cita->consulta?->nombre_completo ?? 'Consulta');
-            $hora = $cita->hora instanceof \Illuminate\Support\Carbon
-                ? $cita->hora->format('H:i')
-                : \Illuminate\Support\Carbon::parse((string) $cita->hora)->format('H:i');
+            $hora = str_replace(' – ', '–', $cita->horario);
             $abogados = $cita->personal->map(fn ($p) => $p->nombres.' '.$p->ap_paterno)->implode(', ');
 
             return [

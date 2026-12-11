@@ -44,9 +44,7 @@ class AgendaPreview
             ->get()
             ->groupBy(fn (Cita $cita) => $cita->fecha->toDateString())
             ->map(fn (Collection $citas) => $citas->map(function (Cita $cita) {
-                $hora = $cita->hora instanceof Carbon
-                    ? $cita->hora->format('H:i')
-                    : Carbon::parse((string) $cita->hora)->format('H:i');
+                $hora = str_replace(' – ', '–', $cita->horario);
 
                 return [
                     'hora' => $hora,

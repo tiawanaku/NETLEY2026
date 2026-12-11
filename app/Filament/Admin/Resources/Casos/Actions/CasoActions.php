@@ -313,6 +313,18 @@ class CasoActions
         return array_values(array_filter($opciones, fn ($id) => in_array((int) $id, array_map('intval', $asignados), true)));
     }
 
+    /** "Hora hasta" debe ser posterior a "Hora desde" (mismo formulario). */
+    public static function reglaHoraHasta(string $campoDesde = 'hora'): \Closure
+    {
+        return fn (Get $get) => function (string $attribute, mixed $value, \Closure $fail) use ($get, $campoDesde): void {
+            $desde = (string) $get($campoDesde);
+
+            if (CampoHora::esValida($desde) && CampoHora::esValida((string) $value) && strcmp((string) $value, $desde) <= 0) {
+                $fail('"Hora hasta" debe ser posterior a "Hora desde".');
+            }
+        };
+    }
+
     public static function agendarCita(): Action
     {
         return Action::make('agendarCitaCaso')
@@ -335,8 +347,12 @@ class CasoActions
                 // El id fijo lo usa agenda-preview.blade.php para escribir la
                 // fecha directo al hacer clic en un día del mini-calendario.
                 DatePicker::make('fecha')->required()->default(now())->extraInputAttributes(['id' => 'agendar-cita-fecha']),
-                // 30 min por cita: no se cruza con otra del mismo abogado.
-                CampoHora::make('hora')->label('Hora')->required()->rule(\App\Support\ChoqueCitas::regla()),
+                // Horario desde–hasta: no se cruza con otra cita ni con un
+                // horario bloqueado del mismo abogado.
+                \Filament\Schemas\Components\Grid::make(2)->schema([
+                    CampoHora::make('hora')->label('Hora desde')->required()->live(onBlur: true)->rule(\App\Support\ChoqueCitas::regla()),
+                    CampoHora::make('hora_hasta')->label('Hora hasta')->required()->rule(self::reglaHoraHasta()),
+                ]),
                 // "Nota" (se guarda en citas.detalle). Sin denunciado ni
                 // denunciante en este formulario (a pedido).
                 Textarea::make('detalle')->label('Nota')->rows(3),
@@ -348,6 +364,7 @@ class CasoActions
                     $cita = $record->citas()->create([
                         'fecha' => $data['fecha'],
                         'hora' => $data['hora'],
+                        'hora_hasta' => $data['hora_hasta'],
                         'detalle' => $data['detalle'] ?? null,
                     ]);
 

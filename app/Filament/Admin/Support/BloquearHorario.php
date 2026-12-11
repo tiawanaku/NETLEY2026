@@ -228,13 +228,13 @@ class BloquearHorario
             ->orderBy('hora')
             ->get()
             ->first(function (Cita $c) use ($a, $b): bool {
-                $inicio = self::minutos($c->hora);
+                [$inicio, $fin] = $c->rangoMinutos() ?? [null, null];
 
-                return $inicio < $b && $inicio + ChoqueCitas::DURACION_MINUTOS > $a;
+                return $inicio !== null && $inicio < $b && $fin > $a;
             });
 
         if ($cita) {
-            return 'Ya tiene una cita a las '.substr((string) $cita->hora, 0, 5).' ese día. Reprográmala o anúlala antes de bloquear ese horario.';
+            return 'Ya tiene una cita a las '.$cita->horario.' ese día. Reprográmala o anúlala antes de bloquear ese horario.';
         }
 
         $otro = BloqueoAgenda::query()

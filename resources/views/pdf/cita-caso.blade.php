@@ -88,7 +88,7 @@
         <table class="datos">
             <tr>
                 <td style="width:20%;"><span class="et">Fecha</span><span class="va">{{ $cita->fecha?->format('d/m/Y') ?? '—' }}</span></td>
-                <td style="width:15%;"><span class="et">Hora</span><span class="va">{{ $cita->hora ? substr((string) $cita->hora, 0, 5) : '—' }}</span></td>
+                <td style="width:15%;"><span class="et">Hora</span><span class="va">{{ $cita->horario ?: '—' }}</span></td>
                 <td style="width:65%;"><span class="et">Abogado(a)</span><span class="va">{{ $abogados ?: '—' }}</span></td>
             </tr>
         </table>

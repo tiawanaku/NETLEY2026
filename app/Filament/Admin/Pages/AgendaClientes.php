@@ -69,7 +69,7 @@ class AgendaClientes extends Page implements HasTable
             ->query(fn () => \App\Support\AlcancePersonal::citasDelAbogado(Cita::query())->whereNotNull('caso_id'))
             ->columns([
                 TextColumn::make('fecha')->date()->sortable(),
-                TextColumn::make('hora')->time(),
+                TextColumn::make('hora')->label('Horario')->formatStateUsing(fn ($state, Cita $record) => $record->horario),
                 TextColumn::make('personal.nombres')->label('Abogado(s)')->listWithLineBreaks()->limitList(2),
                 TextColumn::make('caso.cliente.nombre_completo')->label('Cliente')->placeholder('-'),
                 TextColumn::make('caso_id')->label('Caso')->badge()->formatStateUsing(fn ($state) => "#{$state}"),

@@ -17,6 +17,7 @@ class Cita extends Model
         'caso_id',
         'fecha',
         'hora',
+        'hora_hasta',
         'detalle',
         'observaciones',
         'observacion_cierre',
@@ -62,6 +63,33 @@ class Cita extends Model
             $this->servicio_trabajo_social ? 'Trabajo social' : null,
             $this->servicio_otro ? 'Otro'.($this->servicio_otro_detalle ? ': '.$this->servicio_otro_detalle : '') : null,
         ])->filter()->join(', ');
+    }
+
+    /** "10:00 – 11:30" si tiene hora hasta; si no, solo "10:00". */
+    public function getHorarioAttribute(): string
+    {
+        $desde = $this->hora ? substr((string) $this->hora, 0, 5) : '';
+        $hasta = $this->hora_hasta ? substr((string) $this->hora_hasta, 0, 5) : '';
+
+        return $hasta !== '' && $desde !== '' ? $desde.' – '.$hasta : $desde;
+    }
+
+    /**
+     * Minuto de inicio y de fin (desde las 00:00). Sin hora hasta, dura
+     * \App\Support\ChoqueCitas::DURACION_MINUTOS. null si no tiene hora.
+     *
+     * @return array{0: int, 1: int}|null
+     */
+    public function rangoMinutos(): ?array
+    {
+        if (! preg_match('/^(\d{1,2}):(\d{2})/', (string) $this->hora, $a)) {
+            return null;
+        }
+
+        $inicio = (int) $a[1] * 60 + (int) $a[2];
+        $fin = preg_match('/^(\d{1,2}):(\d{2})/', (string) $this->hora_hasta, $b) ? (int) $b[1] * 60 + (int) $b[2] : null;
+
+        return [$inicio, $fin !== null && $fin > $inicio ? $fin : $inicio + \App\Support\ChoqueCitas::DURACION_MINUTOS];
     }
 
     public function observacionesCon(string $accion, string $texto): string

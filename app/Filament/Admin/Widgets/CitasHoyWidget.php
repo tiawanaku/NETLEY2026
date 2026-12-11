@@ -32,7 +32,7 @@ class CitasHoyWidget extends TableWidget
             ->heading('🔵 Citas Programadas para Hoy ('.$this->getCitasQuery()->count().')')
             ->query(fn () => $this->getCitasQuery()->orderBy('hora'))
             ->columns([
-                TextColumn::make('hora')->label('Hora')->time()->badge()->color('info'),
+                TextColumn::make('hora')->label('Hora')->formatStateUsing(fn ($state, $record) => $record->horario)->badge()->color('info'),
                 TextColumn::make('consulta.nombre_completo')->label('Cliente')->placeholder('Sin asignar'),
                 TextColumn::make('personal.nombres')->label('Personal asignado')->listWithLineBreaks()->limitList(1)->placeholder('Sin asignar'),
                 TextColumn::make('detalle')->label('Detalle')->limit(50),

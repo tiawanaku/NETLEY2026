@@ -9,7 +9,8 @@ use Closure;
 use Filament\Schemas\Components\Utilities\Get;
 
 /**
- * Las citas duran 30 minutos y un mismo abogado no puede tener dos que se
+ * Las citas duran 30 minutos (o de "hora" a "hora_hasta" en las de clientes
+ * ejecutivos, que tienen horario desde–hasta) y un mismo abogado no puede tener dos que se
  * crucen (ej. 10:00 y 10:15). Dos abogados distintos sí pueden atender a la
  * misma hora. Las citas anuladas no cuentan. Tampoco se puede agendar en un
  * horario bloqueado de su agenda (BloqueoAgenda, Agenda › Bloquear horario).
@@ -27,15 +28,14 @@ class ChoqueCitas
      *
      * @param  array<int, int|string>  $personal
      */
-    public static function buscar(array $personal, mixed $fecha, ?string $hora, ?int $excluirCitaId = null): ?Cita
+    public static function buscar(array $personal, mixed $fecha, ?string $hora, ?int $excluirCitaId = null, ?string $horaHasta = null): ?Cita
     {
         $personal = array_values(array_filter(array_map('intval', $personal)));
+        [$inicio, $fin] = self::rango($hora, $horaHasta) ?? [null, null];
 
-        if ($personal === [] || blank($fecha) || ! preg_match('/^(\d{1,2}):(\d{2})/', (string) $hora, $m)) {
+        if ($personal === [] || blank($fecha) || $inicio === null) {
             return null;
         }
-
-        $nueva = (int) $m[1] * 60 + (int) $m[2];
 
         return Cita::query()
             ->whereDate('fecha', Carbon::parse($fecha)->toDateString())
@@ -46,11 +46,30 @@ class ChoqueCitas
             ->with('personal')
             ->orderBy('hora')
             ->get()
-            ->first(function (Cita $cita) use ($nueva): bool {
-                [$h, $i] = array_map('intval', explode(':', substr((string) $cita->hora, 0, 5)));
+            ->first(function (Cita $cita) use ($inicio, $fin): bool {
+                $otra = $cita->rangoMinutos();
 
-                return abs(($h * 60 + $i) - $nueva) < self::DURACION_MINUTOS;
+                return $otra !== null && $inicio < $otra[1] && $fin > $otra[0];
             });
+    }
+
+    /**
+     * [inicio, fin] en minutos de una cita nueva: hasta "hora hasta" si es
+     * posterior a "hora"; si no, DURACION_MINUTOS. null si no hay hora.
+     *
+     * @return array{0: int, 1: int}|null
+     */
+    public static function rango(?string $hora, ?string $horaHasta = null): ?array
+    {
+        $inicio = self::minutos($hora);
+
+        if ($inicio === null) {
+            return null;
+        }
+
+        $fin = self::minutos($horaHasta);
+
+        return [$inicio, $fin !== null && $fin > $inicio ? $fin : $inicio + self::DURACION_MINUTOS];
     }
 
     /** "Ese horario ya está ocupado: Juan Pérez tiene cita el 05/12/2026 de 10:00 a 10:30. Elige otra hora." */
@@ -59,10 +78,11 @@ class ChoqueCitas
         $ids = array_map('intval', $personal);
         $quien = $cita->personal->filter(fn ($p) => in_array((int) $p->id, $ids, true))
             ->map(fn ($p) => $p->nombre_completo)->implode(', ') ?: 'El abogado';
-        $inicio = Carbon::parse(substr((string) $cita->hora, 0, 5));
+        [$inicio, $fin] = $cita->rangoMinutos() ?? [0, 0];
+        $hhmm = fn (int $m): string => sprintf('%02d:%02d', intdiv($m, 60), $m % 60);
 
         return 'Ese horario ya está ocupado: '.$quien.' tiene cita el '.$cita->fecha?->format('d/m/Y')
-            .' de '.$inicio->format('H:i').' a '.$inicio->copy()->addMinutes(self::DURACION_MINUTOS)->format('H:i').'. Elige otra hora.';
+            .' de '.$hhmm($inicio).' a '.$hhmm($fin).'. Elige otra hora.';
     }
 
     /** Minutos desde las 00:00 de "HH:MM" (o "HH:MM:SS"); null si no es una hora. */
@@ -77,10 +97,10 @@ class ChoqueCitas
      *
      * @param  array<int, int|string>  $personal
      */
-    public static function buscarBloqueo(array $personal, mixed $fecha, ?string $hora): ?BloqueoAgenda
+    public static function buscarBloqueo(array $personal, mixed $fecha, ?string $hora, ?string $horaHasta = null): ?BloqueoAgenda
     {
         $personal = array_values(array_filter(array_map('intval', $personal)));
-        $inicio = self::minutos($hora);
+        [$inicio, $fin] = self::rango($hora, $horaHasta) ?? [null, null];
 
         if ($personal === [] || blank($fecha) || $inicio === null) {
             return null;
@@ -93,7 +113,7 @@ class ChoqueCitas
             ->orderBy('hora_desde')
             ->get()
             ->first(fn (BloqueoAgenda $b) => $inicio < self::minutos($b->hora_hasta)
-                && $inicio + self::DURACION_MINUTOS > self::minutos($b->hora_desde));
+                && $fin > self::minutos($b->hora_desde));
     }
 
     /** "Ese horario está bloqueado: Juan Pérez no atiende el 05/12/2026 de 14:00 a 16:00 (Audiencia). Elige otra hora." */
@@ -109,13 +129,13 @@ class ChoqueCitas
      *
      * @param  array<int, int|string>  $personal
      */
-    public static function conflicto(array $personal, mixed $fecha, ?string $hora, ?int $excluirCitaId = null): ?string
+    public static function conflicto(array $personal, mixed $fecha, ?string $hora, ?int $excluirCitaId = null, ?string $horaHasta = null): ?string
     {
-        if ($cita = self::buscar($personal, $fecha, $hora, $excluirCitaId)) {
+        if ($cita = self::buscar($personal, $fecha, $hora, $excluirCitaId, $horaHasta)) {
             return self::mensaje($cita, $personal);
         }
 
-        if ($bloqueo = self::buscarBloqueo($personal, $fecha, $hora)) {
+        if ($bloqueo = self::buscarBloqueo($personal, $fecha, $hora, $horaHasta)) {
             return self::mensajeBloqueo($bloqueo);
         }
 
@@ -124,12 +144,13 @@ class ChoqueCitas
 
     /**
      * Regla para el campo "hora" de un formulario que también tiene
-     * "personal" (abogados) y "fecha". $excluir: la cita que se está editando.
+     * "personal" (abogados) y "fecha" (y opcionalmente "hora_hasta").
+     * $excluir: la cita que se está editando.
      */
     public static function regla(?Closure $excluir = null): Closure
     {
         return fn (Get $get, mixed $record = null) => function (string $attribute, mixed $value, Closure $fail) use ($get, $record, $excluir): void {
-            $motivo = self::conflicto((array) ($get('personal') ?? []), $get('fecha'), $value, $excluir ? $excluir($record) : null);
+            $motivo = self::conflicto((array) ($get('personal') ?? []), $get('fecha'), $value, $excluir ? $excluir($record) : null, $get('hora_hasta'));
 
             if ($motivo) {
                 $fail($motivo);

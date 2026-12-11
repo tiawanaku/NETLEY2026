@@ -79,7 +79,7 @@ class CitasRelationManager extends RelationManager
                 TextColumn::make('fecha')->label('Fecha')->date('d/m/Y')->sortable(),
                 TextColumn::make('hora')
                     ->label('Hora')
-                    ->formatStateUsing(fn ($state) => $state ? substr((string) $state, 0, 5) : '—'),
+                    ->formatStateUsing(fn ($state, Cita $record) => $record->horario ?: '—'),
                 TextColumn::make('personal.nombre_completo')
                     ->label('Con')
                     ->listWithLineBreaks()
@@ -190,7 +190,7 @@ class CitasRelationManager extends RelationManager
             ->icon('heroicon-o-check-circle')
             ->color('success')
             ->modalHeading('Cita realizada')
-            ->modalDescription(fn (Cita $record): string => 'Cita del '.$record->fecha?->format('d/m/Y').($record->hora ? ' a las '.substr((string) $record->hora, 0, 5) : '').'.')
+            ->modalDescription(fn (Cita $record): string => 'Cita del '.$record->fecha?->format('d/m/Y').($record->hora ? ' a las '.$record->horario : '').'.')
             ->modalWidth('lg')
             ->modalSubmitActionLabel('Guardar')
             ->schema([
@@ -221,6 +221,7 @@ class CitasRelationManager extends RelationManager
             ->fillForm(fn (Cita $record): array => [
                 'fecha' => $record->fecha,
                 'hora' => $record->hora ? substr((string) $record->hora, 0, 5) : null,
+                'hora_hasta' => $record->hora_hasta ? substr((string) $record->hora_hasta, 0, 5) : null,
             ])
             ->schema(fn (Cita $record): array => [
                 Placeholder::make('agenda_personal')
@@ -229,13 +230,20 @@ class CitasRelationManager extends RelationManager
                     ->columnSpanFull(),
                 // El id fijo lo usa agenda-preview.blade.php al hacer clic en un día.
                 DatePicker::make('fecha')->label('Nueva fecha')->required()->extraInputAttributes(['id' => 'agendar-cita-fecha']),
-                CampoHora::make('hora')->label('Nueva hora')->required(),
+                // Citas del cliente ejecutivo: horario desde–hasta.
+                \Filament\Schemas\Components\Grid::make(2)->schema([
+                    CampoHora::make('hora')->label($record->caso_id ? 'Nueva hora desde' : 'Nueva hora')->required(),
+                    CampoHora::make('hora_hasta')->label('Nueva hora hasta')
+                        ->required()
+                        ->visible((bool) $record->caso_id)
+                        ->rule(\App\Filament\Admin\Resources\Casos\Actions\CasoActions::reglaHoraHasta()),
+                ]),
                 Textarea::make('motivo')->label('Motivo')->required()->rows(3)->columnSpanFull(),
             ])
             ->action(function (Cita $record, array $data, Action $action): void {
                 $personal = $record->personal()->pluck('personal.id')->all();
 
-                if ($motivo = \App\Support\ChoqueCitas::conflicto($personal, $data['fecha'], $data['hora'], $record->getKey())) {
+                if ($motivo = \App\Support\ChoqueCitas::conflicto($personal, $data['fecha'], $data['hora'], $record->getKey(), $data['hora_hasta'] ?? null)) {
                     Notification::make()->title('Horario no disponible')->body($motivo)->danger()->persistent()->send();
                     $action->halt();
                 }
@@ -243,6 +251,7 @@ class CitasRelationManager extends RelationManager
                 $record->update([
                     'fecha' => $data['fecha'],
                     'hora' => $data['hora'],
+                    'hora_hasta' => $record->caso_id ? ($data['hora_hasta'] ?? null) : $record->hora_hasta,
                     'observaciones' => $record->observacionesCon('Reprogramada', $data['motivo']),
                 ]);
 
@@ -258,7 +267,7 @@ class CitasRelationManager extends RelationManager
             ->icon($icono)
             ->color($color)
             ->modalHeading($titulo)
-            ->modalDescription(fn (Cita $record): string => 'Cita del '.$record->fecha?->format('d/m/Y').($record->hora ? ' a las '.substr((string) $record->hora, 0, 5) : '').'.')
+            ->modalDescription(fn (Cita $record): string => 'Cita del '.$record->fecha?->format('d/m/Y').($record->hora ? ' a las '.$record->horario : '').'.')
             ->modalWidth('lg')
             ->modalSubmitActionLabel('Guardar')
             ->schema([

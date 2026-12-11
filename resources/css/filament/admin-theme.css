@@ -1194,22 +1194,25 @@
     background-color: rgba(56, 189, 248, .18) !important;
 }
 
-/* Buscar por "Fecha": Día / Mes / Año en lugar del texto (ver busqueda/selector-campo). */
-.netley-buscar-por--fecha { gap: .375rem; align-items: center; flex-wrap: wrap; }
-.netley-buscar-por--fecha + .fi-ta-search-field { display: none; }
-.netley-buscar-fecha { display: flex; gap: .375rem; align-items: center; }
-.netley-buscar-por .netley-buscar-fecha .fi-input-wrp { width: auto; background-color: #fff !important; }
-.netley-buscar-fecha-dia { min-width: 5rem; }
-.netley-buscar-fecha-mes { min-width: 8.5rem; }
-.netley-buscar-fecha-anio { min-width: 6rem; }
+/* Buscar por "Fecha": Día / Mes / Año a mano, en una sola fila, y sin la
+   barra de texto mientras está elegida (ver busqueda/selector-campo). */
+.netley-buscar-por--fecha { gap: .375rem; align-items: center; flex-wrap: nowrap; }
+.netley-buscar-por--fecha + .fi-ta-search-field,
+div:has(> .netley-buscar-por--fecha) > .fi-ta-search-field { display: none !important; }
+.netley-buscar-fecha { display: flex; flex-wrap: nowrap; gap: .25rem; align-items: center; }
+.netley-buscar-por .netley-buscar-fecha .fi-input-wrp { width: auto; background-color: #fff !important; flex: 0 0 auto; }
+.dark .netley-buscar-por .netley-buscar-fecha .fi-input-wrp { background-color: rgb(255 255 255 / .05) !important; }
+.netley-buscar-fecha input { text-align: center; padding-inline: .25rem; }
+.netley-buscar-fecha-dia input, .netley-buscar-fecha-mes input { width: 2.75rem; }
+.netley-buscar-fecha-anio input { width: 4rem; }
+.netley-buscar-fecha-sep { color: rgb(156 163 175); }
 .netley-buscar-fecha-limpiar {
-    width: 1.75rem; height: 1.75rem; border-radius: 9999px; border: 1px solid rgb(229 231 235);
+    width: 1.75rem; height: 1.75rem; flex: 0 0 auto; border-radius: 9999px; border: 1px solid rgb(229 231 235);
     color: rgb(107 114 128); background: transparent; line-height: 1;
 }
 .netley-buscar-fecha-limpiar:hover { background: rgb(254 226 226); color: rgb(185 28 28); }
-@media (max-width: 40rem) {
-    .netley-buscar-por .netley-buscar-fecha .fi-input-wrp { width: auto; }
-    .netley-buscar-fecha-mes { min-width: 7rem; }
-}
-/* Sin el texto al lado, cada selector conserva sus esquinas redondeadas. */
+/* Sin el texto al lado, cada casilla conserva sus esquinas redondeadas. */
 .netley-buscar-por--fecha .fi-input-wrp { border-radius: .5rem !important; }
+@media (max-width: 40rem) {
+    .netley-buscar-por--fecha .fi-input-wrp:first-child { width: 7.5rem; }
+}
