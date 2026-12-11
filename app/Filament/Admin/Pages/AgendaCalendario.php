@@ -197,6 +197,12 @@ class AgendaCalendario extends Page
         return \App\Filament\Admin\Support\BloquearHorario::quitarAction();
     }
 
+    /** Clic en un horario bloqueado: Imprimir (declaración jurada), Quitar (con motivo) o Cancelar. */
+    public function opcionesBloqueoAction(): Action
+    {
+        return \App\Filament\Admin\Support\BloquearHorario::opcionesAction();
+    }
+
     /**
      * Horarios bloqueados entre dos fechas, por día (mismo filtro de abogado
      * que las citas; un abogado solo ve los suyos).

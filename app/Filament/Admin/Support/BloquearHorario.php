@@ -255,6 +255,80 @@ class BloquearHorario
         return preg_match('/^(\d{1,2}):(\d{2})/', (string) $hora, $m) ? (int) $m[1] * 60 + (int) $m[2] : null;
     }
 
+    /**
+     * Clic en un horario bloqueado del Calendario: ventana con sus datos y
+     * tres opciones — Imprimir (declaración jurada del abogado, en PDF),
+     * Quitar (pide el motivo) y Cancelar.
+     */
+    public static function opcionesAction(): Action
+    {
+        return Action::make('opcionesBloqueo')
+            ->modalHeading('Horario bloqueado')
+            ->modalIcon('heroicon-o-no-symbol')
+            ->modalWidth('lg')
+            ->modalContent(fn (array $arguments) => ($b = BloqueoAgenda::with(['personal', 'cliente'])->find($arguments['id'] ?? 0))
+                ? new \Illuminate\Support\HtmlString(
+                    '<div style="font-size:14px;line-height:1.6">'
+                    .'<div><strong>'.e($b->personal?->nombre_completo ?? '—').'</strong></div>'
+                    .'<div>'.e($b->fecha?->format('d/m/Y')).' · de '.e($b->desde).' a '.e($b->hasta).'</div>'
+                    .'<div>Motivo: '.e($b->motivo).'</div>'
+                    .($b->referencia ? '<div style="color:#6b7280">'.e($b->referencia).'</div>' : '')
+                    .'</div>')
+                : 'Este horario ya no está bloqueado.')
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Cancelar')
+            ->extraModalFooterActions(fn (array $arguments): array => [
+                Action::make('imprimirDeclaracionBloqueo')
+                    ->label('Imprimir')
+                    ->icon('heroicon-o-printer')
+                    ->color('gray')
+                    ->action(function () use ($arguments) {
+                        $b = BloqueoAgenda::with(['personal', 'cliente', 'caso'])->find($arguments['id'] ?? 0);
+
+                        if (! $b) {
+                            Notification::make()->title('Este horario ya no está bloqueado')->danger()->send();
+
+                            return null;
+                        }
+
+                        return response()->streamDownload(
+                            fn () => print (\Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.declaracion-bloqueo', ['bloqueo' => $b])->output()),
+                            'declaracion-jurada-'.$b->fecha?->format('Y-m-d').'-'.str_replace(':', '', $b->desde).'.pdf',
+                        );
+                    }),
+                Action::make('quitarBloqueoConMotivo')
+                    ->label('Quitar')
+                    ->icon('heroicon-o-trash')
+                    ->color('danger')
+                    ->visible(fn () => (bool) BloqueoAgenda::find($arguments['id'] ?? 0)?->puedeQuitar(auth()->user()))
+                    ->modalHeading('Quitar horario bloqueado')
+                    ->modalDescription('Escribe el motivo por el que se quita. Se podrán volver a agendar citas en ese horario.')
+                    ->modalSubmitActionLabel('Quitar')
+                    ->modalCancelActionLabel('Cancelar')
+                    ->schema([
+                        \Filament\Forms\Components\Textarea::make('motivo_quitado')
+                            ->label('Detalle')
+                            ->required()
+                            ->rows(3)
+                            ->maxLength(1000),
+                    ])
+                    ->action(function (array $data) use ($arguments): void {
+                        $b = BloqueoAgenda::find($arguments['id'] ?? 0);
+
+                        if (! $b || ! $b->puedeQuitar(auth()->user())) {
+                            Notification::make()->title('No puedes quitar este bloqueo')->danger()->send();
+
+                            return;
+                        }
+
+                        $b->update(['motivo_quitado' => trim($data['motivo_quitado']), 'quitado_por' => auth()->id()]);
+                        $b->delete();
+                        Notification::make()->title('Bloqueo quitado')->success()->send();
+                    })
+                    ->cancelParentActions(),
+            ]);
+    }
+
     /** "Quitar" un bloqueo desde el Calendario (con confirmación). */
     public static function quitarAction(): Action
     {

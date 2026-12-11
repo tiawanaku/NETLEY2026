@@ -101,8 +101,8 @@
                             </div>
 
                             @foreach ($dia['bloqueos'] as $b)
-                                <button type="button" class="netley-bloqueo netley-bloqueo--mini" wire:click="mountAction('quitarBloqueo', { id: {{ $b->id }} })"
-                                    title="Bloqueado {{ $b->desde }}–{{ $b->hasta }} · {{ $b->personal?->nombre_completo }} · {{ $b->motivo }}{{ $b->referencia ? ' · '.$b->referencia : '' }} (clic para quitar)">
+                                <button type="button" class="netley-bloqueo netley-bloqueo--mini" wire:click="mountAction('opcionesBloqueo', { id: {{ $b->id }} })"
+                                    title="Bloqueado {{ $b->desde }}–{{ $b->hasta }} · {{ $b->personal?->nombre_completo }} · {{ $b->motivo }}{{ $b->referencia ? ' · '.$b->referencia : '' }} (clic para ver opciones)">
                                     ⛔ {{ $b->desde }}–{{ $b->hasta }} {{ $b->motivo }}
                                 </button>
                             @endforeach
@@ -134,7 +134,7 @@
                         </div>
 
                         @foreach ($dia['bloqueos'] as $b)
-                            <button type="button" class="netley-bloqueo" wire:click="mountAction('quitarBloqueo', { id: {{ $b->id }} })" title="Clic para quitar">
+                            <button type="button" class="netley-bloqueo" wire:click="mountAction('opcionesBloqueo', { id: {{ $b->id }} })" title="Clic para ver opciones">
                                 <div style="font-weight:600;">⛔ {{ $b->desde }}–{{ $b->hasta }}</div>
                                 <div>{{ $b->motivo }}</div>
                                 @if ($b->referencia)
@@ -176,9 +176,7 @@
                         @endif
                         <div style="font-size:12px;opacity:.8;">{{ $b->personal?->nombre_completo }}</div>
                     </div>
-                    @if ($b->puedeQuitar(auth()->user()))
-                        <x-filament::button size="xs" color="gray" icon="heroicon-m-x-mark" wire:click="mountAction('quitarBloqueo', { id: {{ $b->id }} })">Quitar</x-filament::button>
-                    @endif
+                    <x-filament::button size="xs" color="gray" icon="heroicon-m-ellipsis-horizontal" wire:click="mountAction('opcionesBloqueo', { id: {{ $b->id }} })">Opciones</x-filament::button>
                 </div>
             @endforeach
             @forelse ($this->citasDelDia as $cita)

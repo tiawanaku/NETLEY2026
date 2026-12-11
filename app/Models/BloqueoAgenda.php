@@ -4,13 +4,17 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * Horario bloqueado en la agenda de una persona del personal: en ese rango
- * no se le pueden agendar citas (ver App\Support\ChoqueCitas).
+ * no se le pueden agendar citas (ver App\Support\ChoqueCitas). Al quitarlo
+ * no se borra: queda con deleted_at, el motivo y quién lo quitó.
  */
 class BloqueoAgenda extends Model
 {
+    use SoftDeletes;
+
     protected $table = 'bloqueos_agenda';
 
     protected $fillable = [
@@ -21,6 +25,8 @@ class BloqueoAgenda extends Model
         'hora_desde',
         'hora_hasta',
         'motivo',
+        'motivo_quitado',
+        'quitado_por',
         'registrado_por',
     ];
 
