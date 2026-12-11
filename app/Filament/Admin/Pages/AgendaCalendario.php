@@ -211,7 +211,7 @@ class AgendaCalendario extends Page
         return \App\Models\BloqueoAgenda::query()
             ->whereBetween('fecha', [$desde, $hasta])
             ->when($soloDe, fn ($q) => $q->where('personal_id', $soloDe))
-            ->with('personal:id,nombres,ap_paterno')
+            ->with(['personal:id,nombres,ap_paterno', 'cliente:id,nro_cliente,nombres,ap_paterno,ap_materno'])
             ->orderBy('hora_desde')
             ->get()
             ->groupBy(fn ($b) => $b->fecha->toDateString());

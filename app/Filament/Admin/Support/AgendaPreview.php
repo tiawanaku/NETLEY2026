@@ -59,7 +59,7 @@ class AgendaPreview
         BloqueoAgenda::query()
             ->whereIn('personal_id', $personalIds)
             ->whereBetween('fecha', [$desde->toDateString(), $hasta->toDateString()])
-            ->with('personal:id,nombres,ap_paterno')
+            ->with(['personal:id,nombres,ap_paterno', 'cliente:id,nro_cliente,nombres,ap_paterno,ap_materno'])
             ->get()
             ->each(function (BloqueoAgenda $b) use (&$citasPorDia): void {
                 $dia = $b->fecha->toDateString();
@@ -68,7 +68,7 @@ class AgendaPreview
                         'hora' => $b->desde.'–'.$b->hasta,
                         'nombres' => trim(($b->personal?->nombres ?? '').' '.($b->personal?->ap_paterno ?? '')),
                         'bloqueo' => true,
-                        'motivo' => $b->motivo,
+                        'motivo' => $b->motivo.($b->referencia ? ' · '.$b->referencia : ''),
                     ])
                     ->sortBy('hora')
                     ->values();

@@ -102,7 +102,7 @@
 
                             @foreach ($dia['bloqueos'] as $b)
                                 <button type="button" class="netley-bloqueo netley-bloqueo--mini" wire:click="mountAction('quitarBloqueo', { id: {{ $b->id }} })"
-                                    title="Bloqueado {{ $b->desde }}–{{ $b->hasta }} · {{ $b->personal?->nombre_completo }} · {{ $b->motivo }} (clic para quitar)">
+                                    title="Bloqueado {{ $b->desde }}–{{ $b->hasta }} · {{ $b->personal?->nombre_completo }} · {{ $b->motivo }}{{ $b->referencia ? ' · '.$b->referencia : '' }} (clic para quitar)">
                                     ⛔ {{ $b->desde }}–{{ $b->hasta }} {{ $b->motivo }}
                                 </button>
                             @endforeach
@@ -137,6 +137,9 @@
                             <button type="button" class="netley-bloqueo" wire:click="mountAction('quitarBloqueo', { id: {{ $b->id }} })" title="Clic para quitar">
                                 <div style="font-weight:600;">⛔ {{ $b->desde }}–{{ $b->hasta }}</div>
                                 <div>{{ $b->motivo }}</div>
+                                @if ($b->referencia)
+                                    <div>{{ $b->referencia }}</div>
+                                @endif
                                 <div style="opacity:.75;">{{ $b->personal?->nombre_completo }}</div>
                             </button>
                         @endforeach
@@ -168,6 +171,9 @@
                     <div style="width:110px;font-size:14px;font-weight:700;flex-shrink:0;">⛔ {{ $b->desde }}–{{ $b->hasta }}</div>
                     <div style="flex-grow:1;">
                         <div style="font-size:14px;font-weight:600;">Horario bloqueado · {{ $b->motivo }}</div>
+                        @if ($b->referencia)
+                            <div style="font-size:12px;">{{ $b->referencia }}</div>
+                        @endif
                         <div style="font-size:12px;opacity:.8;">{{ $b->personal?->nombre_completo }}</div>
                     </div>
                     @if ($b->puedeQuitar(auth()->user()))

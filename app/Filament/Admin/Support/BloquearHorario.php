@@ -2,9 +2,13 @@
 
 namespace App\Filament\Admin\Support;
 
+use App\Enums\EstadoCaso;
 use App\Models\BloqueoAgenda;
+use App\Models\Caso;
 use App\Models\Cita;
+use App\Models\Cliente;
 use App\Models\Personal;
+use App\Support\AlcancePersonal;
 use App\Support\ChoqueCitas;
 use Carbon\Carbon;
 use Filament\Actions\Action;
@@ -13,11 +17,16 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Agenda › "Bloquear horario": el personal bloquea un rango de su agenda
  * (fecha, hora desde / hasta y motivo) para que no se le agenden citas ahí
- * (ver ChoqueCitas). El administrador elige primero de quién es la agenda;
+ * (ver ChoqueCitas). Primero se elige el ID cliente: se carga su nombre y
+ * sus casos para elegir uno (opcional: un viaje o una reunión interna no
+ * tienen cliente). El administrador elige además de quién es la agenda;
  * el resto solo puede bloquear la suya. "Quitar" se hace desde el Calendario.
  */
 class BloquearHorario
@@ -41,7 +50,37 @@ class BloquearHorario
             ->modalSubmitActionLabel('Bloquear')
             ->modalCancelActionLabel('Cancelar')
             ->schema([
-                // Solo el administrador elige el personal (al inicio).
+                // 1) ID cliente → 2) nombre → 3) caso; después el resto.
+                Grid::make(3)->schema([
+                    Select::make('cliente_id')
+                        ->label('ID cliente')
+                        ->placeholder('ID, nombre o CI')
+                        ->helperText('Opcional si el bloqueo no es por un cliente.')
+                        ->searchable()
+                        ->getSearchResultsUsing(fn (string $search): array => self::buscarClientes($search))
+                        ->getOptionLabelUsing(fn ($value): ?string => ($c = Cliente::find($value)) ? 'ID '.$c->numero : null)
+                        ->live()
+                        ->afterStateUpdated(function ($state, Set $set): void {
+                            $set('cliente_nombre', filled($state) ? Cliente::find($state)?->nombre_completo : null);
+                            // Si el cliente tiene un solo caso, queda elegido.
+                            $casos = self::opcionesCasos(filled($state) ? (int) $state : null);
+                            $set('caso_id', count($casos) === 1 ? array_key_first($casos) : null);
+                        }),
+                    TextInput::make('cliente_nombre')
+                        ->label('Nombre del cliente')
+                        ->placeholder('Se carga al elegir el ID cliente')
+                        ->disabled()
+                        ->dehydrated(false)
+                        ->columnSpan(2),
+                ]),
+                Select::make('caso_id')
+                    ->label('Caso')
+                    ->placeholder(fn (Get $get) => blank($get('cliente_id')) ? 'Primero elige el ID cliente' : 'Elige el caso')
+                    ->options(fn (Get $get): array => self::opcionesCasos(filled($get('cliente_id')) ? (int) $get('cliente_id') : null))
+                    ->disabled(fn (Get $get): bool => blank($get('cliente_id')))
+                    ->required(fn (Get $get): bool => filled($get('cliente_id')))
+                    ->native(false),
+                // Solo el administrador elige el personal.
                 Select::make('personal_id')
                     ->label('Personal')
                     ->options(fn () => Personal::query()->orderBy('nombres')->get()->mapWithKeys(fn (Personal $p) => [$p->id => $p->nombre_completo]))
@@ -66,6 +105,14 @@ class BloquearHorario
             ->action(function (array $data, Action $action): void {
                 $personalId = self::esAdmin() ? (int) $data['personal_id'] : (int) auth()->user()->personal_id;
 
+                $clienteId = filled($data['cliente_id'] ?? null) ? (int) $data['cliente_id'] : null;
+                $casoId = $clienteId && filled($data['caso_id'] ?? null) ? (int) $data['caso_id'] : null;
+
+                if ($clienteId && ! array_key_exists($casoId, self::opcionesCasos($clienteId))) {
+                    Notification::make()->title('No se pudo bloquear')->body('Elige uno de los casos del cliente.')->danger()->send();
+                    $action->halt();
+                }
+
                 if ($error = self::validar($personalId, $data['fecha'], $data['hora_desde'], $data['hora_hasta'])) {
                     Notification::make()->title('No se pudo bloquear')->body($error)->danger()->persistent()->send();
                     $action->halt();
@@ -73,6 +120,8 @@ class BloquearHorario
 
                 BloqueoAgenda::create([
                     'personal_id' => $personalId,
+                    'cliente_id' => $clienteId,
+                    'caso_id' => $casoId,
                     'fecha' => $data['fecha'],
                     'hora_desde' => $data['hora_desde'],
                     'hora_hasta' => $data['hora_hasta'],
@@ -82,10 +131,55 @@ class BloquearHorario
 
                 Notification::make()
                     ->title('Horario bloqueado')
-                    ->body(Personal::find($personalId)?->nombre_completo.' · '.Carbon::parse($data['fecha'])->format('d/m/Y').' de '.$data['hora_desde'].' a '.$data['hora_hasta'])
+                    ->body(Personal::find($personalId)?->nombre_completo.' · '.Carbon::parse($data['fecha'])->format('d/m/Y').' de '.$data['hora_desde'].' a '.$data['hora_hasta']
+                        .($clienteId ? ' · ID cliente '.Cliente::find($clienteId)?->numero.' · Caso N° '.$casoId : ''))
                     ->success()
                     ->send();
             });
+    }
+
+    /**
+     * Casos que se pueden elegir: activos o pendientes (no cerrados ni
+     * eliminados). Un abogado solo ve los suyos (ver AlcancePersonal).
+     */
+    protected static function casosElegibles(): Builder
+    {
+        return AlcancePersonal::casosDelAbogado(
+            Caso::query()->whereIn('estado', [EstadoCaso::Activo, EstadoCaso::Pendiente])
+        );
+    }
+
+    /** Clientes con algún caso elegible, por ID exacto, nombre, apellidos o CI. @return array<int, string> */
+    public static function buscarClientes(string $search): array
+    {
+        $search = trim($search);
+
+        return Cliente::query()
+            ->whereIn('id', self::casosElegibles()->select('cliente_id'))
+            ->where(fn ($q) => $q
+                ->when(ctype_digit($search), fn ($q2) => $q2->orWhere('nro_cliente', (int) $search))
+                ->orWhere('nombres', 'like', "%{$search}%")
+                ->orWhere('ap_paterno', 'like', "%{$search}%")
+                ->orWhere('ap_materno', 'like', "%{$search}%")
+                ->orWhere('ci', 'like', "%{$search}%"))
+            ->orderByRaw('nro_cliente = ? desc', [ctype_digit($search) ? (int) $search : 0])
+            ->orderByDesc('id')
+            ->limit(50)
+            ->get()
+            ->mapWithKeys(fn (Cliente $c) => [$c->id => 'ID '.$c->numero.' · '.$c->nombre_completo.($c->ci ? ' · CI '.$c->ci : '')])
+            ->all();
+    }
+
+    /** Casos elegibles del cliente. @return array<int, string> */
+    public static function opcionesCasos(?int $clienteId): array
+    {
+        if (! $clienteId) {
+            return [];
+        }
+
+        return self::casosElegibles()->where('cliente_id', $clienteId)->with('delito')->orderByDesc('id')->get()
+            ->mapWithKeys(fn (Caso $c) => [$c->id => 'N° '.$c->id.' · '.$c->materia_legal.($c->delito?->delito ? ' · '.$c->delito->delito : '')])
+            ->all();
     }
 
     /**
@@ -146,7 +240,7 @@ class BloquearHorario
             ->requiresConfirmation()
             ->modalHeading('¿Quitar este horario bloqueado?')
             ->modalDescription(fn (array $arguments) => ($b = BloqueoAgenda::with('personal')->find($arguments['id'] ?? 0))
-                ? $b->personal?->nombre_completo.' · '.$b->fecha?->format('d/m/Y').' de '.$b->desde.' a '.$b->hasta.' ('.$b->motivo.'). Se podrán volver a agendar citas en ese horario.'
+                ? $b->personal?->nombre_completo.' · '.$b->fecha?->format('d/m/Y').' de '.$b->desde.' a '.$b->hasta.' ('.$b->motivo.')'.($b->referencia ? ' · '.$b->referencia : '').'. Se podrán volver a agendar citas en ese horario.'
                 : null)
             ->modalSubmitActionLabel('Quitar')
             ->modalCancelActionLabel('Cancelar')

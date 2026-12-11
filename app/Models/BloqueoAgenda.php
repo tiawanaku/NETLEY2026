@@ -15,6 +15,8 @@ class BloqueoAgenda extends Model
 
     protected $fillable = [
         'personal_id',
+        'cliente_id',
+        'caso_id',
         'fecha',
         'hora_desde',
         'hora_hasta',
@@ -32,6 +34,27 @@ class BloqueoAgenda extends Model
     public function personal(): BelongsTo
     {
         return $this->belongsTo(Personal::class);
+    }
+
+    public function cliente(): BelongsTo
+    {
+        return $this->belongsTo(Cliente::class);
+    }
+
+    public function caso(): BelongsTo
+    {
+        return $this->belongsTo(Caso::class);
+    }
+
+    /** "ID 49 · Pepe Pérez · Caso N° 84" (null si el bloqueo no es de un cliente). */
+    public function getReferenciaAttribute(): ?string
+    {
+        if (! $this->cliente) {
+            return null;
+        }
+
+        return 'ID '.$this->cliente->numero.' · '.$this->cliente->nombre_completo
+            .($this->caso_id ? ' · Caso N° '.$this->caso_id : '');
     }
 
     public function getDesdeAttribute(): string
