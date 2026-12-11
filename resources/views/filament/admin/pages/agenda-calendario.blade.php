@@ -21,23 +21,25 @@
             @endforeach
         </div>
 
-        <div style="min-width:220px;">
-            <x-filament::input.select wire:model.live="personalId">
+        {{-- Selector de abogado resaltado (estilos en línea: no dependen de compilar CSS). --}}
+        <label style="display:inline-flex;align-items:center;gap:8px;min-width:260px;padding:4px 4px 4px 12px;
+            background:#eef2ff;border:2px solid #1a2537;border-radius:10px;box-shadow:0 1px 3px rgba(26,37,55,.18);">
+            <span style="font-size:13px;font-weight:700;color:#1a2537;white-space:nowrap;">Abogado</span>
+            <select wire:model.live="personalId"
+                style="flex:1;min-width:0;padding:6px 30px 6px 10px;font-size:14px;font-weight:600;color:#1a2537;
+                    background-color:#fff;border:1px solid #c7d2fe;border-radius:7px;cursor:pointer;">
                 <option value="">Todos los abogados</option>
                 @foreach ($this->abogados as $id => $nombre)
                     <option value="{{ $id }}">{{ $nombre }}</option>
                 @endforeach
-            </x-filament::input.select>
-        </div>
+            </select>
+        </label>
     </div>
 
-    {{-- Fila 2 (debajo): flechas de navegación, Hoy y el período. --}}
+    {{-- Fila 2 (debajo): flechas de navegación y el período. --}}
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
         <x-filament::button color="gray" size="sm" wire:click="anterior">
             &larr;
-        </x-filament::button>
-        <x-filament::button color="gray" size="sm" wire:click="irHoy">
-            Hoy
         </x-filament::button>
         <x-filament::button color="gray" size="sm" wire:click="siguiente">
             &rarr;
