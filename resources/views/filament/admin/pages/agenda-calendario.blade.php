@@ -5,46 +5,46 @@
         }
     </style>
 
-    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <x-filament::button color="gray" size="sm" wire:click="anterior">
-                &larr;
-            </x-filament::button>
-            <x-filament::button color="gray" size="sm" wire:click="irHoy">
-                Hoy
-            </x-filament::button>
-            <x-filament::button color="gray" size="sm" wire:click="siguiente">
-                &rarr;
-            </x-filament::button>
-            <span style="font-size:18px;font-weight:600;color:#1a2537;text-transform:capitalize;margin-left:8px;">
-                {{ $this->titulo }}
-            </span>
+    {{-- Fila 1: Mes / Semana / Día a la izquierda y el abogado a la derecha. --}}
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:10px;">
+        <div style="display:inline-flex;border:1px solid #d1d5db;border-radius:8px;overflow:hidden;">
+            @foreach (['mes' => 'Mes', 'semana' => 'Semana', 'dia' => 'Día'] as $valor => $etiqueta)
+                <button
+                    type="button"
+                    wire:click="setVista('{{ $valor }}')"
+                    style="padding:6px 14px;font-size:13px;border:none;cursor:pointer;
+                        background:{{ $vista === $valor ? '#1a2537' : '#fff' }};
+                        color:{{ $vista === $valor ? '#fff' : '#374151' }};"
+                >
+                    {{ $etiqueta }}
+                </button>
+            @endforeach
         </div>
 
-        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-            <div style="min-width:220px;">
-                <x-filament::input.select wire:model.live="personalId">
-                    <option value="">Todos los abogados</option>
-                    @foreach ($this->abogados as $id => $nombre)
-                        <option value="{{ $id }}">{{ $nombre }}</option>
-                    @endforeach
-                </x-filament::input.select>
-            </div>
-
-            <div style="display:inline-flex;border:1px solid #d1d5db;border-radius:8px;overflow:hidden;">
-                @foreach (['mes' => 'Mes', 'semana' => 'Semana', 'dia' => 'Día'] as $valor => $etiqueta)
-                    <button
-                        type="button"
-                        wire:click="setVista('{{ $valor }}')"
-                        style="padding:6px 14px;font-size:13px;border:none;cursor:pointer;
-                            background:{{ $vista === $valor ? '#1a2537' : '#fff' }};
-                            color:{{ $vista === $valor ? '#fff' : '#374151' }};"
-                    >
-                        {{ $etiqueta }}
-                    </button>
+        <div style="min-width:220px;">
+            <x-filament::input.select wire:model.live="personalId">
+                <option value="">Todos los abogados</option>
+                @foreach ($this->abogados as $id => $nombre)
+                    <option value="{{ $id }}">{{ $nombre }}</option>
                 @endforeach
-            </div>
+            </x-filament::input.select>
         </div>
+    </div>
+
+    {{-- Fila 2 (debajo): flechas de navegación, Hoy y el período. --}}
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
+        <x-filament::button color="gray" size="sm" wire:click="anterior">
+            &larr;
+        </x-filament::button>
+        <x-filament::button color="gray" size="sm" wire:click="irHoy">
+            Hoy
+        </x-filament::button>
+        <x-filament::button color="gray" size="sm" wire:click="siguiente">
+            &rarr;
+        </x-filament::button>
+        <span style="font-size:18px;font-weight:600;color:#1a2537;text-transform:capitalize;margin-left:8px;">
+            {{ $this->titulo }}
+        </span>
     </div>
 
     <div style="display:flex;align-items:center;gap:16px;font-size:12px;color:#374151;margin-bottom:10px;">
