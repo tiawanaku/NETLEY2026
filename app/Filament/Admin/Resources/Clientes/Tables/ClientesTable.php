@@ -40,9 +40,12 @@ class ClientesTable
             // los indicadores ($/balanza, ver IndicadoresCliente) miran
             // TODOS los casos abiertos, con sus cuotas ya precargadas para
             // no disparar una consulta por fila.
+            // Un abogado: caso más reciente, N° de casos y alertas solo de SUS
+            // casos, aunque el cliente tenga otros con otro abogado.
             ->modifyQueryUsing(fn (Builder $query) => $query
-                ->with(["{$relacion}.personal", "{$relacion}.delito", "{$relacion}.delitosDenunciados", 'casos.planesPago'])
-                ->when($soloCerrados, fn (Builder $query) => $query->whereHas('casos', fn (Builder $casos) => $casos->where('estado', \App\Enums\EstadoCaso::Cerrado))))
+                ->with(["{$relacion}.personal", "{$relacion}.delito", "{$relacion}.delitosDenunciados",
+                    'casos' => fn ($casos) => \App\Support\AlcancePersonal::casosDelAbogado($casos->getQuery()), 'casos.planesPago'])
+                ->when($soloCerrados, fn (Builder $query) => $query->whereHas('casos', fn (Builder $casos) => \App\Support\AlcancePersonal::casosDelAbogado($casos->where('estado', \App\Enums\EstadoCaso::Cerrado)))))
             ->when($soloCerrados, fn (Table $table) => $table
                 ->recordUrl(fn (Cliente $record): string => \App\Filament\Admin\Resources\Clientes\ClienteResource::getUrl('edit', ['record' => $record]).'?cerrados=1&relation=0')
                 ->emptyStateHeading('No hay casos cerrados'))
@@ -92,8 +95,8 @@ class ClientesTable
                 TextColumn::make('casos_count')
                     ->label($soloCerrados ? 'N° de casos cerrados' : 'N° de casos')
                     ->counts($soloCerrados
-                        ? ['casos' => fn (Builder $casos) => $casos->where('estado', \App\Enums\EstadoCaso::Cerrado)]
-                        : 'casos')
+                        ? ['casos' => fn (Builder $casos) => \App\Support\AlcancePersonal::casosDelAbogado($casos->where('estado', \App\Enums\EstadoCaso::Cerrado))]
+                        : ['casos' => fn (Builder $casos) => \App\Support\AlcancePersonal::casosDelAbogado($casos)])
                     ->badge()
                     ->sortable(),
                 TextColumn::make('indicadores')

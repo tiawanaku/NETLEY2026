@@ -116,13 +116,14 @@ class Cliente extends Model implements AuthenticatableContract
     /** Caso más reciente: de él salen abogado y fechas del proceso en la tabla de Clientes. */
     public function ultimoCaso(): HasOne
     {
-        return $this->hasOne(Caso::class)->latestOfMany();
+        // Un abogado: el más reciente de SUS casos (ver AlcancePersonal).
+        return $this->hasOne(Caso::class)->ofMany(['id' => 'max'], fn ($query) => \App\Support\AlcancePersonal::casosDelAbogado($query));
     }
 
     /** Caso cerrado más reciente (tabla de "Casos cerrados"). */
     public function ultimoCasoCerrado(): HasOne
     {
-        return $this->hasOne(Caso::class)->ofMany(['id' => 'max'], fn ($query) => $query->where('estado', \App\Enums\EstadoCaso::Cerrado));
+        return $this->hasOne(Caso::class)->ofMany(['id' => 'max'], fn ($query) => \App\Support\AlcancePersonal::casosDelAbogado($query->where('estado', \App\Enums\EstadoCaso::Cerrado)));
     }
 
     public function casos(): HasMany

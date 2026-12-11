@@ -41,8 +41,8 @@ class RecibosAnulados extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        // No es del menú de abogados y muestra los pagos de todos: un abogado no entra.
-        return (auth()->user()?->puede('pagos') ?? false) && \App\Support\AlcancePersonal::abogado() === null;
+        // Un abogado también entra, pero solo ve los recibos de sus casos (ver table()).
+        return auth()->user()?->puede('pagos') ?? false;
     }
 
     public function getTitle(): string
@@ -68,6 +68,8 @@ class RecibosAnulados extends Page implements HasTable
             ->searchUsing(fn (\Illuminate\Database\Eloquent\Builder $query, string $search) => $query->whereHas('caso', fn ($c) => \App\Support\BusquedaClientes::casos($c, $search, $this->campoBusqueda)))
             ->query(fn () => Pago::withoutGlobalScope('vigentes')
                 ->where('anulado', true)
+                // Abogado: solo los recibos de sus casos.
+                ->when(\App\Support\AlcancePersonal::abogado() !== null, fn ($q) => $q->whereHas('caso', fn ($c) => \App\Support\AlcancePersonal::casosDelAbogado($c)))
                 ->with(['caso.cliente', 'reemplazadoPor']))
             ->columns([
                 TextColumn::make('nro_recibo')

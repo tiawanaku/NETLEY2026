@@ -13,6 +13,10 @@ use App\Filament\Admin\Pages\VerGastosCliente;
 use App\Filament\Admin\Pages\SaldosPorCobrar;
 use App\Filament\Admin\Pages\VerActuadosRealizar;
 use App\Filament\Admin\Pages\SeguimientoDiario;
+use App\Filament\Admin\Pages\InformeSeguimientoDiario;
+use App\Filament\Admin\Pages\ActuadosRealizados;
+use App\Filament\Admin\Pages\VerPagos;
+use App\Filament\Admin\Pages\RecibosAnulados;
 use App\Filament\Admin\Resources\Casos\CasoResource;
 use App\Filament\Admin\Resources\Citas\CitaResource;
 use App\Filament\Admin\Resources\Clientes\ClienteResource;
@@ -200,11 +204,7 @@ class AdminPanelProvider extends PanelProvider
                                 ->icon('heroicon-o-clock')
                                 ->url(CasoResource::getUrl('index').'?tab=pendientes')
                                 ->isActiveWhen(fn (): bool => CasoResource::pestanaActual() === 'pendientes'),
-                            NavigationItem::make('Casos eliminados')
-                                ->icon('heroicon-o-trash')
-                                ->url(CasoResource::getUrl('index').'?tab=eliminados')
-                                ->visible(fn (): bool => auth()->user()?->puede('eliminar') ?? false)
-                                ->isActiveWhen(fn (): bool => CasoResource::pestanaActual() === 'eliminados'),
+                            // Sin "Casos eliminados" (a pedido): solo administración.
                         ]),
                         // Registrar / Ejecutar actuados: solo sus casos (ver ListaSeguimientoCasos
                         // y VerActuadosRealizar).
@@ -219,12 +219,32 @@ class AdminPanelProvider extends PanelProvider
                                 ->url(VerActuadosRealizar::getUrl())
                                 ->isActiveWhen(fn (): bool => request()->routeIs(VerActuadosRealizar::getRouteName()))
                                 ->visible(fn (): bool => VerActuadosRealizar::canAccess()),
+                            NavigationItem::make('Registrar actuados realizados')
+                                ->icon('heroicon-o-document-check')
+                                ->url(InformeSeguimientoDiario::getUrl())
+                                ->isActiveWhen(fn (): bool => request()->routeIs(InformeSeguimientoDiario::getRouteName()))
+                                ->visible(fn (): bool => InformeSeguimientoDiario::canAccess()),
+                            NavigationItem::make('Actuados realizados')
+                                ->icon('heroicon-o-check-badge')
+                                ->url(ActuadosRealizados::getUrl())
+                                ->isActiveWhen(fn (): bool => request()->routeIs(ActuadosRealizados::getRouteName()))
+                                ->visible(fn (): bool => ActuadosRealizados::canAccess()),
                         ]),
                         NavigationGroup::make('Pagos')->collapsed()->items([
                             NavigationItem::make('Registrar pagos')
                                 ->icon('heroicon-o-banknotes')
                                 ->url(NuevoPago::getUrl())
                                 ->isActiveWhen(fn (): bool => request()->routeIs(NuevoPago::getRouteName())),
+                            NavigationItem::make('Resumen de pagos')
+                                ->icon('heroicon-o-banknotes')
+                                ->url(VerPagos::getUrl())
+                                ->isActiveWhen(fn (): bool => request()->routeIs(VerPagos::getRouteName()))
+                                ->visible(fn (): bool => VerPagos::canAccess()),
+                            NavigationItem::make('Ver pagos anulados')
+                                ->icon('heroicon-o-receipt-refund')
+                                ->url(RecibosAnulados::getUrl())
+                                ->isActiveWhen(fn (): bool => request()->routeIs(RecibosAnulados::getRouteName()))
+                                ->visible(fn (): bool => RecibosAnulados::canAccess()),
                             NavigationItem::make('Saldos por cobrar')
                                 ->icon('heroicon-o-exclamation-circle')
                                 ->url(SaldosPorCobrar::getUrl())

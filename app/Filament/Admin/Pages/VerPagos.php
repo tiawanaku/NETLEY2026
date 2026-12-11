@@ -63,7 +63,9 @@ class VerPagos extends Page
             return collect();
         }
 
-        return $this->cliente->casos()->with(['delito', 'cliente'])->orderByDesc('id')->get()
+        // Abogado: solo sus casos del cliente (ver AlcancePersonal).
+        return \App\Support\AlcancePersonal::casosDelAbogado($this->cliente->casos()->getQuery())
+            ->with(['delito', 'cliente'])->orderByDesc('id')->get()
             ->map(fn (Caso $caso) => ResumenPago::de($caso));
     }
 

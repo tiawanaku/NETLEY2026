@@ -591,7 +591,11 @@ class Dashboard extends BaseDashboard implements HasTable
                 ])
                 ->emptyStateHeading('No hay citas en los próximos 7 días'),
             default => $table
-                ->query($this->consultaFiltrada('clientes', $this->filtro)->with(['casos.planesPago', 'casos.personal']))
+                // Abogado / procuradora: solo sus casos del cliente (activos, abogados y alertas).
+                ->query($this->consultaFiltrada('clientes', $this->filtro)->with([
+                    'casos' => fn ($q) => $q->when($this->ids() !== null, fn ($q2) => $q2->whereHas('personal', fn ($p) => $p->whereIn('personal.id', $this->ids()))),
+                    'casos.planesPago', 'casos.personal',
+                ]))
                 ->defaultSort('id', 'desc')
                 ->recordUrl(fn (Cliente $c) => ClienteResource::getUrl('edit', ['record' => $c]))
                 ->searchable()->searchUsing(fn (Builder $query, string $search) => $this->buscar($query, $search))
