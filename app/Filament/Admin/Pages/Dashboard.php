@@ -28,8 +28,12 @@ use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Url;
 
 /**
- * Escritorio: seis tarjetas que funcionan como botones (Agendados, Casos,
- * Pagos, Documentos faltantes, Requerimientos de hoy, Mi agenda) y debajo
+ * Escritorio: nueve tarjetas que funcionan como botones (Agenda del año,
+ * Clientes agendados, Clientes ejecutivos, Casos pendientes, Pagos
+ * pendientes, Pagos por cobrar, Datos financieros, Documentos faltantes,
+ * Requerimientos de hoy). Cada una con su detalle: por materia, vencidos /
+ * por vencer, o una línea por abogado (EA = personal 1, Ernesto Arancibia,
+ * y los que tengan rol Abogado en el sistema). Debajo
  * una sola lista: por defecto los clientes ejecutivos; al pulsar una
  * tarjeta, lo de esa tarjeta (pulsarla otra vez vuelve a los clientes).
  *
@@ -41,7 +45,7 @@ class Dashboard extends BaseDashboard implements HasTable
     use \App\Filament\Admin\Concerns\BusquedaPorCampo;
     use InteractsWithTable;
 
-    /** clientes | agendados | casos | pagos | documentos | requerimientos | agenda */
+    /** clientes | agendados | casos | pagos | por_cobrar | financieros | documentos | requerimientos | agenda */
     #[Url(as: 'ver')]
     public string $panel = 'clientes';
 
@@ -58,15 +62,24 @@ class Dashboard extends BaseDashboard implements HasTable
     /** Cuadritos de "Casos cerrados": filtro => resultado del informe de cierre. */
     public const RESULTADOS_CIERRE = ['ganados' => 'se_gano_proceso', 'perdidos' => 'se_perdio_proceso', 'conciliados' => 'transaccion', 'abandonados' => 'abandono'];
 
+    /** En este orden se muestran (el título de 'agenda' lleva el año en curso, ver paneles()). */
     public const PANELES = [
-        'agendados' => ['Agendados', 'heroicon-o-calendar-days', 'Consultas con cita agendada para hoy'],
+        'agenda' => ['Agenda', 'heroicon-o-clock', 'Citas de hoy'],
+        'agendados' => ['Clientes agendados', 'heroicon-o-calendar-days', 'Consultas con cita agendada para hoy'],
         'clientes' => ['Clientes ejecutivos', 'heroicon-o-user-group', 'Clientes con casos activos'],
-        'casos' => ['Casos', 'heroicon-o-briefcase', 'Casos activos'],
-        'pagos' => ['Pagos', 'heroicon-o-banknotes', 'Cuotas atrasadas y que vencen en los próximos 7 días'],
+        'casos' => ['Casos pendientes', 'heroicon-o-briefcase', 'Casos activos'],
+        'pagos' => ['Pagos pendientes', 'heroicon-o-banknotes', 'Cuotas atrasadas y que vencen en los próximos 7 días'],
+        'por_cobrar' => ['Pagos por cobrar', 'heroicon-o-exclamation-circle', 'Casos cerrados que quedaron con saldo sin cobrar'],
+        'financieros' => ['Datos financieros', 'heroicon-o-calculator', 'Casos activos con saldo por pagar'],
         'documentos' => ['Documentos faltantes', 'heroicon-o-document-arrow-up', 'Casos con documentos por subir'],
         'requerimientos' => ['Requerimientos de hoy', 'heroicon-o-clipboard-document-check', 'Actuados a realizar hoy'],
-        'agenda' => ['Mi agenda', 'heroicon-o-clock', 'Citas de hoy'],
     ];
+
+    /** Tarjetas con una línea por abogado en su detalle. */
+    public const POR_ABOGADO = ['agenda', 'agendados', 'por_cobrar', 'financieros', 'documentos', 'requerimientos'];
+
+    /** "EA": Ernesto Arancibia (personal 1), primera línea de Clientes agendados. */
+    public const PERSONAL_EA = 1;
 
     public function getTitle(): string
     {
@@ -82,7 +95,46 @@ class Dashboard extends BaseDashboard implements HasTable
     /** Tarjetas visibles para el usuario. */
     public function paneles(): array
     {
-        return $this->esAbogado() ? array_diff_key(self::PANELES, ['clientes' => true]) : self::PANELES;
+        $paneles = self::PANELES;
+        $paneles['agenda'][0] = 'Agenda '.today()->year;
+
+        return $this->esAbogado() ? array_diff_key($paneles, ['clientes' => true]) : $paneles;
+    }
+
+    /**
+     * Abogados de las líneas por abogado: el personal con rol Abogado (los
+     * que se registren en el sistema); un abogado / procuradora solo ve los
+     * suyos. [id => "Dra. Sandra Ticona"]
+     *
+     * @return array<int, string>
+     */
+    public function abogados(): array
+    {
+        $ids = $this->ids();
+
+        return \App\Models\Personal::query()
+            ->where('rol', \App\Enums\Rol::Abogado)
+            ->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))
+            ->orderBy('nombres')
+            ->get(['id', 'nombres', 'ap_paterno', 'genero'])
+            ->mapWithKeys(fn ($p) => [(int) $p->id => self::nombreCorto($p)])
+            ->all();
+    }
+
+    /** "Dra. Sandra Ticona": título según género, primer nombre y apellido paterno. */
+    public static function nombreCorto(\App\Models\Personal $p): string
+    {
+        $titulo = $p->genero === 'Femenino' ? 'Dra.' : 'Dr.';
+        $nombre = mb_convert_case(mb_strtolower(trim(strtok((string) $p->nombres, ' ') ?: '')), MB_CASE_TITLE);
+        $apellido = mb_convert_case(mb_strtolower(trim((string) $p->ap_paterno)), MB_CASE_TITLE);
+
+        return trim($titulo.' '.$nombre.' '.$apellido);
+    }
+
+    /** Id de personal de una línea "p12" del detalle; null si no es una línea por abogado. */
+    protected static function personalDeFiltro(?string $filtro): ?int
+    {
+        return preg_match('/^p(\d+)$/', (string) $filtro, $m) ? (int) $m[1] : null;
     }
 
     /** Lista que se muestra sin tarjeta elegida. */
@@ -189,6 +241,13 @@ class Dashboard extends BaseDashboard implements HasTable
                 ->whereHas('caso', fn ($q) => $q->whereNotIn('estado', EstadoCaso::cerrados())
                     ->when($ids !== null, fn ($q2) => $q2->whereHas('personal', fn ($q3) => $q3->whereIn('personal.id', $ids)))),
             'documentos' => $this->casosActivos()->where('documentos_pendientes', true),
+            'financieros' => $this->casosActivos()->where('saldo', '>', 0),
+            // Igual que Pagos › Saldos por cobrar.
+            'por_cobrar' => \App\Models\InformeCierreCaso::query()
+                ->whereIn('resultado', \App\Filament\Admin\Resources\Casos\Schemas\CierreCasoSchema::CON_PERDIDA)
+                ->where('perdida', '>', 0)
+                ->whereHas('caso')
+                ->when($ids !== null, fn ($q) => $q->whereHas('caso.personal', fn ($p) => $p->whereIn('personal.id', $ids))),
             'requerimientos' => $this->requerimientos()->whereDate('fecha', today()),
             'agenda' => $this->citas()->whereDate('fecha', today()),
             default => Cliente::query()->whereHas('casos', fn ($q) => $q->whereNotIn('estado', EstadoCaso::cerrados())
@@ -224,6 +283,24 @@ class Dashboard extends BaseDashboard implements HasTable
                 ->when($ids !== null, fn ($x) => $x->whereHas('personal', fn ($p) => $p->whereIn('personal.id', $ids))));
         }
 
+        // "Mi agenda": citas de hoy de quien ingresó.
+        if ($panel === 'agenda' && $filtro === 'mi') {
+            $yo = (int) auth()->user()?->personal?->id;
+
+            return $q->whereHas('personal', fn ($p) => $p->where('personal.id', $yo));
+        }
+
+        // Línea por abogado (p{id}): lo de ese abogado.
+        if (($personalId = self::personalDeFiltro($filtro)) !== null) {
+            $dePersonal = fn ($p) => $p->where('personal.id', $personalId);
+
+            return match ($panel) {
+                'agenda', 'agendados', 'financieros', 'documentos' => $q->whereHas('personal', $dePersonal),
+                'por_cobrar', 'requerimientos' => $q->whereHas('caso.personal', $dePersonal),
+                default => $q,
+            };
+        }
+
         if ($panel === 'cerrados' && isset(self::RESULTADOS_CIERRE[$filtro])) {
             return $q->whereHas('informeCierre', fn ($i) => $i->where('resultado', self::RESULTADOS_CIERRE[$filtro]));
         }
@@ -244,6 +321,24 @@ class Dashboard extends BaseDashboard implements HasTable
      */
     public function detalles(string $panel): array
     {
+        if (in_array($panel, self::POR_ABOGADO, true)) {
+            $lineas = [];
+
+            if ($panel === 'agenda' && auth()->user()?->personal) {
+                $lineas['mi'] = ['Mi agenda', 'normal', 'Mis citas de hoy'];
+            }
+
+            if ($panel === 'agendados' && $this->ids() === null) {
+                $lineas['p'.self::PERSONAL_EA] = ['EA', 'normal', 'Ernesto Arancibia'];
+            }
+
+            foreach ($this->abogados() as $id => $nombre) {
+                $lineas['p'.$id] ??= [$nombre, 'normal', $nombre];
+            }
+
+            return $lineas;
+        }
+
         if ($panel !== 'clientes') {
             return self::DETALLES[$panel] ?? [];
         }
@@ -330,8 +425,8 @@ class Dashboard extends BaseDashboard implements HasTable
 
         return match ($this->panel) {
             'agendados' => $this->aplicarBusqueda($query, $search),
-            'casos', 'documentos', 'cerrados' => $query->where(fn (Builder $w) => $casos($w)->when($nroCaso, fn ($x) => $x->orWhere('casos.id', $nroCaso))),
-            'pagos', 'requerimientos' => $query->where(fn (Builder $w) => $w->whereHas('caso', $casos)->when($nroCaso, fn ($x) => $x->orWhere('caso_id', $nroCaso))),
+            'casos', 'documentos', 'financieros', 'cerrados' => $query->where(fn (Builder $w) => $casos($w)->when($nroCaso, fn ($x) => $x->orWhere('casos.id', $nroCaso))),
+            'pagos', 'requerimientos', 'por_cobrar' => $query->where(fn (Builder $w) => $w->whereHas('caso', $casos)->when($nroCaso, fn ($x) => $x->orWhere('caso_id', $nroCaso))),
             // Citas de clientes ejecutivos (por el caso) o de consultas (por nombre / teléfono).
             'agenda' => $query->where(fn (Builder $w) => $w->whereHas('caso', $casos)
                 ->when(in_array($campo, ['todos', 'nombre', 'telefono'], true), fn ($x) => $x->orWhereHas('consulta', fn (Builder $c) => \App\Support\BusquedaGenerica::aplicar($c, $search, $campo === 'todos' ? null : $campo, [
@@ -348,7 +443,11 @@ class Dashboard extends BaseDashboard implements HasTable
         return Action::make('ver')
             ->label('Ver')
             ->icon('heroicon-o-eye')
-            ->url(fn (Caso $record): string => CasoResource::getUrl('edit', ['record' => $record]).($this->panel === 'documentos' ? '?relation=1' : ''));
+            ->url(fn (Caso $record): string => CasoResource::getUrl('edit', ['record' => $record]).match ($this->panel) {
+                'documentos' => '?relation=1',
+                'financieros' => '?relation=0',
+                default => '',
+            });
     }
 
     public function table(Table $table): Table
@@ -374,6 +473,40 @@ class Dashboard extends BaseDashboard implements HasTable
                     TextColumn::make('detalle')->label('Nota')->limit(60)->placeholder('—'),
                 ])
                 ->emptyStateHeading('No hay consultas agendadas'),
+            'financieros' => $table
+                ->query($this->consultaFiltrada('financieros', $this->filtro)->with(['cliente', 'personal']))
+                ->searchable()->searchUsing(fn (Builder $query, string $search) => $this->buscar($query, $search))
+                ->defaultSort('saldo', 'desc')
+                ->recordUrl(fn (Caso $c) => CasoResource::getUrl('edit', ['record' => $c]).'?relation=0')
+                ->columns([
+                    TextColumn::make('cliente.nro_cliente')->label('ID cliente'),
+                    TextColumn::make('cliente.nombre_completo')->label('Nombre'),
+                    TextColumn::make('id')->label('Caso')->formatStateUsing(fn ($state) => 'N° '.$state),
+                    TextColumn::make('materia_legal')->label('Materia')->placeholder('—'),
+                    TextColumn::make('abogados')->label('Abogado(s)')->state(fn (Caso $c) => $abogados($c)),
+                    TextColumn::make('saldo')->label('Saldo')->color('danger')->weight('bold')->sortable()
+                        ->formatStateUsing(fn ($state) => SaldosPorCobrar::bs($state)),
+                ])
+                ->recordActions([$this->botonVerCaso()])
+                ->emptyStateHeading('No hay casos activos con saldo'),
+            'por_cobrar' => $table
+                ->query($this->consultaFiltrada('por_cobrar', $this->filtro)->with(['caso.cliente', 'caso.personal']))
+                ->searchable()->searchUsing(fn (Builder $query, string $search) => $this->buscar($query, $search))
+                ->defaultSort('fecha_cierre', 'desc')
+                ->recordUrl(fn (\App\Models\InformeCierreCaso $r) => SaldosPorCobrar::urlPagos($r))
+                ->columns([
+                    TextColumn::make('caso.cliente.nro_cliente')->label('ID cliente'),
+                    TextColumn::make('caso.cliente.nombre_completo')->label('Nombre'),
+                    TextColumn::make('caso_id')->label('Caso')->formatStateUsing(fn ($state) => 'N° '.$state),
+                    TextColumn::make('fecha_cierre')->label('Cerrado el')->date('d/m/Y')->placeholder('—'),
+                    TextColumn::make('perdida_netley')->label('Saldo Netley')->color('danger')->weight('bold')
+                        ->state(fn (\App\Models\InformeCierreCaso $r) => SaldosPorCobrar::saldoNetley($r))
+                        ->formatStateUsing(fn ($state) => SaldosPorCobrar::bs($state)),
+                    TextColumn::make('abogado_responsable')->label('Abogado responsable')->wrap()->placeholder('—')
+                        ->state(fn (\App\Models\InformeCierreCaso $r) => $r->abogado_responsable
+                            ?: ($r->responsable_netley ?: $r->caso?->personal->pluck('nombre_completo')->join(', '))),
+                ])
+                ->emptyStateHeading('No hay saldos por cobrar'),
             'casos', 'documentos' => $table
                 ->query($this->consultaFiltrada($this->panel, $this->filtro)->with(['cliente', 'personal', 'planesPago']))
                 ->searchable()->searchUsing(fn (Builder $query, string $search) => $this->buscar($query, $search))

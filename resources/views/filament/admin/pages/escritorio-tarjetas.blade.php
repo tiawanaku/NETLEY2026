@@ -57,11 +57,16 @@
     Dentro de cada una, su detalle (vencidos, por vencer, …): pulsar una
     línea filtra la lista con eso; pulsarla otra vez quita el filtro.
 --}}
+{{-- 9 tarjetas: 5 por fila en pantalla ancha (como la ficha pedida). Estilo aquí para no depender de compilar el CSS. --}}
+<style>
+    @media (min-width: 80rem) { .netley-esc-tarjetas { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; } }
+    .netley-esc-sub-fila span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
 <div class="netley-esc-tarjetas">
     @foreach ($this->paneles() as $clave => [$titulo, $icono, $ayuda])
         @php $detalle = $this->conteosDetalle($clave); @endphp
         <div role="button" tabindex="0" wire:click="elegir('{{ $clave }}')" wire:keydown.enter="elegir('{{ $clave }}')" title="{{ $ayuda }}"
-            @class(['netley-esc-tarjeta', 'is-activa' => $this->panel === $clave, 'is-alerta' => $conteos[$clave] > 0 && in_array($clave, ['pagos', 'documentos', 'requerimientos'], true)])>
+            @class(['netley-esc-tarjeta', 'is-activa' => $this->panel === $clave, 'is-alerta' => $conteos[$clave] > 0 && in_array($clave, ['pagos', 'por_cobrar', 'documentos', 'requerimientos'], true)])>
             <div class="netley-esc-tarjeta-cabeza">
                 <span class="netley-esc-icono">@svg($icono, '', ['style' => 'width:1.4rem;height:1.4rem'])</span>
                 <span class="netley-esc-texto">
