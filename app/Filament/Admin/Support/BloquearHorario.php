@@ -284,13 +284,13 @@ class BloquearHorario
                     ->color('gray')
                     ->action(fn () => static::descargarDeclaracion(BloqueoAgenda::find($arguments['id'] ?? 0))),
                 Action::make('quitarBloqueoConMotivo')
-                    ->label('Quitar')
+                    ->label('Desbloquear')
                     ->icon('heroicon-o-trash')
                     ->color('danger')
                     ->visible(fn () => (bool) BloqueoAgenda::find($arguments['id'] ?? 0)?->puedeQuitar(auth()->user()))
-                    ->modalHeading('Quitar horario bloqueado')
-                    ->modalDescription('Escribe el motivo por el que se quita. Se podrán volver a agendar citas en ese horario.')
-                    ->modalSubmitActionLabel('Quitar')
+                    ->modalHeading('Desbloquear horario')
+                    ->modalDescription('Escribe el motivo por el que se desbloquea. Se podrán volver a agendar citas en ese horario.')
+                    ->modalSubmitActionLabel('Desbloquear')
                     ->modalCancelActionLabel('Cancelar')
                     ->schema([
                         \Filament\Forms\Components\Textarea::make('motivo_quitado')
@@ -332,7 +332,7 @@ class BloquearHorario
 
         $b->update(['motivo_quitado' => trim($motivo), 'quitado_por' => auth()->id()]);
         $b->delete();
-        Notification::make()->title('Bloqueo quitado')->success()->send();
+        Notification::make()->title('Horario desbloqueado')->success()->send();
     }
 
     /** "Quitar" un bloqueo desde el Calendario (con confirmación). */
@@ -344,7 +344,7 @@ class BloquearHorario
             ->modalDescription(fn (array $arguments) => ($b = BloqueoAgenda::with('personal')->find($arguments['id'] ?? 0))
                 ? $b->personal?->nombre_completo.' · '.$b->fecha?->format('d/m/Y').' de '.$b->desde.' a '.$b->hasta.' ('.$b->motivo.')'.($b->referencia ? ' · '.$b->referencia : '').'. Se podrán volver a agendar citas en ese horario.'
                 : null)
-            ->modalSubmitActionLabel('Quitar')
+            ->modalSubmitActionLabel('Desbloquear')
             ->modalCancelActionLabel('Cancelar')
             ->color('danger')
             ->action(function (array $arguments): void {
@@ -357,7 +357,7 @@ class BloquearHorario
                 }
 
                 $b->delete();
-                Notification::make()->title('Bloqueo quitado')->success()->send();
+                Notification::make()->title('Horario desbloqueado')->success()->send();
             });
     }
 }

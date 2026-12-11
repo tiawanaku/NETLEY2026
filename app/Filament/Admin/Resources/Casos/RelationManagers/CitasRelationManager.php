@@ -117,7 +117,7 @@ class CitasRelationManager extends RelationManager
                 TextColumn::make('estado_cita')
                     ->label('Estado')
                     ->state(fn (Cita $record) => match (true) {
-                        $record->es_bloqueo && $record->anulada => 'Quitado',
+                        $record->es_bloqueo && $record->anulada => 'Desbloqueado',
                         (bool) $record->es_bloqueo => 'Bloqueado',
                         $record->anulada && self::fueCancelada($record) => 'Cancelada',
                         $record->anulada => 'Anulada',
@@ -128,7 +128,7 @@ class CitasRelationManager extends RelationManager
                     })
                     ->badge()
                     ->color(fn (string $state) => match ($state) {
-                        'Anulada', 'Quitado', 'Bloqueado' => 'danger',
+                        'Anulada', 'Desbloqueado', 'Bloqueado' => 'danger',
                         'Cancelada' => 'danger',
                         'Realizada' => 'gray',
                         'Confirmada' => 'success',
@@ -141,14 +141,13 @@ class CitasRelationManager extends RelationManager
             ->headerActions(static::cerradas() ? [] : [
                 CasoActions::agendarCita()->label('Agendar nueva cita'),
             ])
-            // Pendientes: "Acción" (reprogramar, cancelar o anular, cada una
+            // Pendientes: "Acción" (reprogramar o cancelar, cada una
             // con su motivo en observaciones) y luego imprimir su formulario.
             ->recordActions(static::cerradas() ? [] : [
                 ActionGroup::make([
                     $this->marcarRealizada(),
                     $this->reprogramar(),
                     $this->cerrarCita('cancelar', 'Cancelar cita', 'Cancelada', 'heroicon-o-no-symbol', 'warning'),
-                    $this->cerrarCita('anular', 'Anular cita', 'Anulada', 'heroicon-o-x-circle', 'danger'),
                     $this->quitarBloqueo(),
                 ])
                     ->label('Acción')
@@ -227,14 +226,14 @@ class CitasRelationManager extends RelationManager
     protected function quitarBloqueo(): Action
     {
         return Action::make('quitarBloqueoCaso')
-            ->label('Quitar bloqueo')
+            ->label('Desbloquear horario')
             ->icon('heroicon-o-trash')
             ->color('danger')
             ->visible(fn (Cita $record): bool => $record->es_bloqueo && ! $record->anulada
                 && (bool) $this->bloqueo($record)?->puedeQuitar(auth()->user()))
-            ->modalHeading('Quitar horario bloqueado')
-            ->modalDescription('Escribe el motivo por el que se quita. Se podrán volver a agendar citas en ese horario.')
-            ->modalSubmitActionLabel('Quitar')
+            ->modalHeading('Desbloquear horario')
+            ->modalDescription('Escribe el motivo por el que se desbloquea. Se podrán volver a agendar citas en ese horario.')
+            ->modalSubmitActionLabel('Desbloquear')
             ->schema([
                 Textarea::make('motivo_quitado')->label('Detalle')->required()->rows(3)->maxLength(1000),
             ])
