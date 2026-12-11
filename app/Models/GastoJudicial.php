@@ -15,6 +15,9 @@ class GastoJudicial extends Model
 {
     public const TIPOS = ['caja_chica' => 'Ingreso', 'gasto' => 'Gasto'];
 
+    /** Quién asume el ingreso o gasto. */
+    public const ASUME = ['cliente' => 'Cliente', 'netley' => 'NETLEY'];
+
     protected $table = 'gastos_judiciales';
 
     protected $fillable = [
@@ -26,6 +29,7 @@ class GastoJudicial extends Model
         'monto',
         'detalle',
         'con_recibo',
+        'asume',
         'registrado_por',
     ];
 

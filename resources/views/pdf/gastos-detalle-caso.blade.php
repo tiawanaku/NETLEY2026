@@ -3,6 +3,7 @@
     $bs = fn (float $m) => \App\Filament\Admin\Pages\RegistrarGastos::bs($m);
     $ingresos = (float) $movimientos->where('tipo', 'caja_chica')->sum('monto');
     $gastos = (float) $movimientos->where('tipo', 'gasto')->sum('monto');
+    $asumidoNetley = (float) $movimientos->where('tipo', 'gasto')->where('asume', 'netley')->sum('monto');
     $delito = $caso->delito?->delito ?? $caso->delito_texto;
 @endphp
 <!DOCTYPE html>
@@ -29,24 +30,25 @@
         <h1>INGRESOS Y GASTOS JUDICIALES</h1>
         <p>{{ $cliente->nombre_completo }} — ID cliente {{ $cliente->numero }}</p>
         <p>Proceso N° {{ $caso->id }} · {{ $caso->materia_legal ?: '—' }}{{ $delito ? ' · '.$delito : '' }}</p>
+        <p>Ingresos {{ $bs($ingresos) }} · Gastos {{ $bs(-$gastos) }} · Saldo {{ $bs($ingresos - $gastos) }} · <strong>Monto asumido por NETLEY {{ $bs($asumidoNetley) }}</strong></p>
     </div>
 
     <table>
         <thead>
             <tr>
-                <th style="width:60px">Fecha</th><th style="width:60px">Tipo</th><th style="width:75px">Monto Bs.</th>
-                <th>Detalle</th><th style="width:55px">Recibo / factura</th><th style="width:140px">Responsable</th>
+                <th style="width:60px">Fecha</th><th style="width:60px">Proceso</th><th style="width:75px">Monto Bs.</th>
+                <th>Detalle</th><th style="width:55px">Recibo / factura</th><th style="width:55px">Asume</th>
             </tr>
         </thead>
         <tbody>
             @forelse ($movimientos as $m)
                 <tr>
                     <td>{{ $m->fecha?->format('d-m-Y') }}</td>
-                    <td>{{ \App\Models\GastoJudicial::TIPOS[$m->tipo] ?? $m->tipo }}</td>
+                    <td>N° {{ $m->caso_id }}</td>
                     <td class="monto {{ $m->tipo === 'gasto' ? 'gasto' : 'ingreso' }}">{{ $bs($m->importe) }}</td>
                     <td>{{ $m->detalle }}</td>
                     <td style="text-align:center">{{ $m->con_recibo ? 'Sí' : 'No' }}</td>
-                    <td>{{ $m->personal?->nombre_completo ?? '—' }}</td>
+                    <td style="text-align:center">{{ \App\Models\GastoJudicial::ASUME[$m->asume] ?? '—' }}</td>
                 </tr>
             @empty
                 <tr><td colspan="6">Sin movimientos.</td></tr>

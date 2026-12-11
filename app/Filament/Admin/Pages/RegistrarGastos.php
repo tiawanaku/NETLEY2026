@@ -149,7 +149,7 @@ class RegistrarGastos extends Page implements HasTable
             'caso_id' => array_key_first(self::opcionesCasos($clienteId)),
             'personal_id' => auth()->user()?->personal_id,
             'fecha' => now()->toDateString(),
-            'gastos' => [['tipo' => null, 'monto' => null, 'detalle' => null, 'con_recibo' => false]],
+            'gastos' => [['tipo' => null, 'monto' => null, 'detalle' => null, 'con_recibo' => false, 'asume' => 'cliente']],
         ]);
     }
 
@@ -190,6 +190,7 @@ class RegistrarGastos extends Page implements HasTable
                         TableColumn::make('Monto Bs.')->markAsRequired()->width('9rem'),
                         TableColumn::make('Detalle')->markAsRequired(),
                         TableColumn::make('Recibo')->width('5rem'),
+                        TableColumn::make('Asume')->markAsRequired()->width('13rem'),
                     ])
                     ->schema([
                         // Ingreso: lo que deja el cliente para gastos (suma). Gasto: lo que se gastó (resta).
@@ -202,6 +203,13 @@ class RegistrarGastos extends Page implements HasTable
                         TextInput::make('monto')->numeric()->minValue(0.01)->placeholder('Bs.')->required(),
                         TextInput::make('detalle')->required()->maxLength(500),
                         Toggle::make('con_recibo'),
+                        // Quién asume este ingreso o gasto: el cliente o NETLEY.
+                        ToggleButtons::make('asume')
+                            ->options(GastoJudicial::ASUME)
+                            ->colors(['cliente' => 'info', 'netley' => 'warning'])
+                            ->default('cliente')
+                            ->inline()
+                            ->required(),
                     ])
                     ->minItems(1)
                     ->itemNumbers()
@@ -260,6 +268,7 @@ class RegistrarGastos extends Page implements HasTable
                     'monto' => (float) $fila['monto'],
                     'detalle' => trim((string) $fila['detalle']),
                     'con_recibo' => (bool) ($fila['con_recibo'] ?? false),
+                    'asume' => ($fila['asume'] ?? null) === 'netley' ? 'netley' : 'cliente',
                     'registrado_por' => auth()->id(),
                 ]);
             }
@@ -430,7 +439,7 @@ class RegistrarGastos extends Page implements HasTable
                 'caso_id' => array_key_first(self::opcionesCasos($record->id)),
                 'personal_id' => auth()->user()?->personal_id,
                 'fecha' => now()->toDateString(),
-                'gastos' => [['tipo' => null, 'monto' => null, 'detalle' => null, 'con_recibo' => false]],
+                'gastos' => [['tipo' => null, 'monto' => null, 'detalle' => null, 'con_recibo' => false, 'asume' => 'cliente']],
             ])
             ->schema(fn (Cliente $record) => [
                 Grid::make(['default' => 1, 'md' => 3])->schema([
@@ -453,6 +462,7 @@ class RegistrarGastos extends Page implements HasTable
                         TableColumn::make('Monto Bs.')->markAsRequired()->width('9rem'),
                         TableColumn::make('Detalle')->markAsRequired(),
                         TableColumn::make('Recibo')->width('5rem'),
+                        TableColumn::make('Asume')->markAsRequired()->width('13rem'),
                     ])
                     ->schema([
                         // Ingreso: lo que deja el cliente para gastos (suma). Gasto: lo que se gastó (resta).
@@ -465,6 +475,13 @@ class RegistrarGastos extends Page implements HasTable
                         TextInput::make('monto')->numeric()->minValue(0.01)->placeholder('Bs.')->required(),
                         TextInput::make('detalle')->required()->maxLength(500),
                         Toggle::make('con_recibo'),
+                        // Quién asume este ingreso o gasto: el cliente o NETLEY.
+                        ToggleButtons::make('asume')
+                            ->options(GastoJudicial::ASUME)
+                            ->colors(['cliente' => 'info', 'netley' => 'warning'])
+                            ->default('cliente')
+                            ->inline()
+                            ->required(),
                     ])
                     ->minItems(1)
                     ->itemNumbers()
@@ -495,6 +512,7 @@ class RegistrarGastos extends Page implements HasTable
                             'monto' => (float) $fila['monto'],
                             'detalle' => trim((string) $fila['detalle']),
                             'con_recibo' => (bool) ($fila['con_recibo'] ?? false),
+                            'asume' => ($fila['asume'] ?? null) === 'netley' ? 'netley' : 'cliente',
                             'registrado_por' => auth()->id(),
                         ]);
                     }
@@ -532,6 +550,7 @@ class RegistrarGastos extends Page implements HasTable
                 'monto' => (float) $m->monto,
                 'detalle' => $m->detalle,
                 'con_recibo' => (bool) $m->con_recibo,
+                'asume' => $m->asume ?? 'cliente',
             ] : [])
             ->schema(fn (array $arguments) => [
                 // Arriba: de quién es el movimiento.
@@ -579,6 +598,12 @@ class RegistrarGastos extends Page implements HasTable
                             ->label('Con recibo / factura')
                             ->inline(false)
                             ->onColor('success'),
+                        ToggleButtons::make('asume')
+                            ->label('Asume')
+                            ->options(GastoJudicial::ASUME)
+                            ->colors(['cliente' => 'info', 'netley' => 'warning'])
+                            ->grouped()
+                            ->required(),
                         \Filament\Forms\Components\Textarea::make('detalle')
                             ->label('Detalle')
                             ->required()
@@ -607,6 +632,7 @@ class RegistrarGastos extends Page implements HasTable
                     'monto' => (float) $data['monto'],
                     'detalle' => trim((string) $data['detalle']),
                     'con_recibo' => (bool) ($data['con_recibo'] ?? false),
+                    'asume' => ($data['asume'] ?? null) === 'netley' ? 'netley' : 'cliente',
                 ]);
                 Notification::make()->title('Movimiento actualizado')->success()->send();
             });

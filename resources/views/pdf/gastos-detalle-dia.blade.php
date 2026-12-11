@@ -33,7 +33,7 @@
         <thead>
             <tr>
                 <th style="width:50px">ID cliente</th><th style="width:130px">Cliente</th><th style="width:45px">Proceso</th><th style="width:70px">Tipo</th>
-                <th style="width:75px">Monto Bs.</th><th>Detalle</th><th style="width:55px">Recibo / factura</th>
+                <th style="width:75px">Monto Bs.</th><th>Detalle</th><th style="width:55px">Recibo / factura</th><th style="width:55px">Asume</th>
             </tr>
         </thead>
         <tbody>
@@ -46,15 +46,16 @@
                     <td class="monto {{ $m->tipo === 'gasto' ? 'gasto' : 'ingreso' }}">{{ $bs($m->importe) }}</td>
                     <td>{{ $m->detalle }}</td>
                     <td style="text-align:center">{{ $m->con_recibo ? 'Sí' : 'No' }}</td>
+                    <td style="text-align:center">{{ \App\Models\GastoJudicial::ASUME[$m->asume] ?? '—' }}</td>
                 </tr>
             @empty
-                <tr><td colspan="7">Sin movimientos.</td></tr>
+                <tr><td colspan="8">Sin movimientos.</td></tr>
             @endforelse
         </tbody>
         <tfoot>
             <tr>
                 <td colspan="4" style="text-align:right">Total</td>
-                <td colspan="3">{{ $bs($ingresos - $gastos) }}</td>
+                <td colspan="4">{{ $bs($ingresos - $gastos) }}</td>
             </tr>
         </tfoot>
     </table>

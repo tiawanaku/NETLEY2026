@@ -9,7 +9,7 @@
     <table>
         <thead>
             <tr>
-                <th>ID cliente</th><th>Cliente</th><th>Proceso</th><th>Tipo</th><th>Monto Bs.</th><th>Detalle</th><th>Recibo / factura</th>
+                <th>ID cliente</th><th>Cliente</th><th>Proceso</th><th>Tipo</th><th>Monto Bs.</th><th>Detalle</th><th>Recibo / factura</th><th>Asume</th>
             </tr>
         </thead>
         <tbody>
@@ -22,15 +22,16 @@
                     <td style="white-space:nowrap;font-weight:600;color:{{ $m->tipo === 'gasto' ? 'rgb(220 38 38)' : 'rgb(22 163 74)' }}">{{ $bs($m->importe) }}</td>
                     <td>{{ $m->detalle }}</td>
                     <td>{!! $m->con_recibo ? '<span class="netley-punto netley-punto--pendiente is-on"></span>' : '<span class="netley-punto"></span>' !!}</td>
+                    <td>{{ \App\Models\GastoJudicial::ASUME[$m->asume] ?? '—' }}</td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="netley-lseg-vacio">Sin movimientos.</td></tr>
+                <tr><td colspan="8" class="netley-lseg-vacio">Sin movimientos.</td></tr>
             @endforelse
         </tbody>
         <tfoot>
             <tr>
                 <td colspan="4" style="text-align:right;font-weight:600">Total</td>
-                <td colspan="3" style="font-weight:700">{{ $bs($ingresos - $gastos) }}</td>
+                <td colspan="4" style="font-weight:700">{{ $bs($ingresos - $gastos) }}</td>
             </tr>
         </tfoot>
     </table>
