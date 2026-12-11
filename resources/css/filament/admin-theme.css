@@ -1193,3 +1193,23 @@
 .dark .fi-ta-row.netley-cita-resaltada > td {
     background-color: rgba(56, 189, 248, .18) !important;
 }
+
+/* Buscar por "Fecha": Día / Mes / Año en lugar del texto (ver busqueda/selector-campo). */
+.netley-buscar-por--fecha { gap: .375rem; align-items: center; flex-wrap: wrap; }
+.netley-buscar-por--fecha + .fi-ta-search-field { display: none; }
+.netley-buscar-fecha { display: flex; gap: .375rem; align-items: center; }
+.netley-buscar-por .netley-buscar-fecha .fi-input-wrp { width: auto; background-color: #fff !important; }
+.netley-buscar-fecha-dia { min-width: 5rem; }
+.netley-buscar-fecha-mes { min-width: 8.5rem; }
+.netley-buscar-fecha-anio { min-width: 6rem; }
+.netley-buscar-fecha-limpiar {
+    width: 1.75rem; height: 1.75rem; border-radius: 9999px; border: 1px solid rgb(229 231 235);
+    color: rgb(107 114 128); background: transparent; line-height: 1;
+}
+.netley-buscar-fecha-limpiar:hover { background: rgb(254 226 226); color: rgb(185 28 28); }
+@media (max-width: 40rem) {
+    .netley-buscar-por .netley-buscar-fecha .fi-input-wrp { width: auto; }
+    .netley-buscar-fecha-mes { min-width: 7rem; }
+}
+/* Sin el texto al lado, cada selector conserva sus esquinas redondeadas. */
+.netley-buscar-por--fecha .fi-input-wrp { border-radius: .5rem !important; }

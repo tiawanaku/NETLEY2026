@@ -87,9 +87,10 @@ class ActuadosRealizados extends Page implements HasTable
     {
         $this->vista = array_key_exists($vista, self::VISTAS) ? $vista : 'diario';
 
-        // "Fecha" solo existe en Anteriores.
+        // "Fecha" solo existe en Anteriores (y se limpia la fecha buscada).
         if (! array_key_exists($this->campoBusqueda, $this->opcionesBusqueda())) {
             $this->campoBusqueda = 'todos';
+            $this->tableSearch = '';
         }
         $this->resetPage($this->getTablePaginationPageName());
     }
@@ -127,7 +128,7 @@ class ActuadosRealizados extends Page implements HasTable
     public function camposBusqueda(): array
     {
         return [
-            ...($this->vista === 'anteriores' ? ['fecha' => ['Fecha', []]] : []),
+            ...($this->vista === 'anteriores' ? ['fecha' => ['Fecha', ['@fecha']]] : []),
             'id' => ['ID cliente', []],
             'nombre' => ['Nombre', []],
             'ci' => ['CI', []],
@@ -163,7 +164,7 @@ class ActuadosRealizados extends Page implements HasTable
         // Todos: cliente / caso o los datos del actuado.
         $propios = array_diff_key($this->camposBusqueda(), array_flip([...self::CAMPOS_CLIENTE, 'fecha']));
         // En "todos", solo si se escribió como fecha (con / o -): un número suelto es ID o N° de caso.
-        $conFecha = $this->vista === 'anteriores' && str_contains(strtr($texto, '-.', '//'), '/') && self::textoFecha($texto) !== null;
+        $conFecha = $this->vista === 'anteriores' && str_contains(strtr($texto, '-.', '//'), '/') && BusquedaGenerica::patronFecha($texto) !== null;
 
         return $query->where(fn (Builder $w) => $w
             ->whereHas('caso', fn (Builder $c) => BusquedaClientes::casos($c, $texto, 'todos'))
@@ -171,36 +172,9 @@ class ActuadosRealizados extends Page implements HasTable
             ->when($conFecha, fn (Builder $f) => $f->orWhere(fn (Builder $x) => $this->porFecha($x, $texto))));
     }
 
-    /**
-     * Fecha escrita como se ve en la tabla, completa o en parte: "04/12/2026",
-     * "4-12-2026", "04/12", "12/2026" o "2026-12-04". Null si no parece fecha.
-     */
-    protected static function textoFecha(string $texto): ?string
-    {
-        $texto = trim($texto);
-
-        // Año primero (2026-12-04): se da vuelta a día/mes/año.
-        if (preg_match('/^(\d{4})[\/\-.](\d{1,2})(?:[\/\-.](\d{1,2}))?$/', $texto, $m)) {
-            return (isset($m[3]) ? sprintf('%02d/', $m[3]) : '').sprintf('%02d/%s', $m[2], $m[1]);
-        }
-
-        if (! preg_match('/^\d{1,4}(?:[\/\-.]\d{1,4}){0,2}$/', $texto)) {
-            return null;
-        }
-
-        $partes = preg_split('/[\/\-.]/', $texto);
-
-        // Día y mes de un dígito como en la tabla (4 → 04); el año se deja.
-        return implode('/', array_map(fn (string $p) => strlen($p) === 1 ? '0'.$p : $p, $partes));
-    }
-
     protected function porFecha(Builder $query, string $texto): Builder
     {
-        $fecha = self::textoFecha($texto);
-
-        return $fecha === null
-            ? $query->whereRaw('1 = 0')
-            : $query->whereRaw("DATE_FORMAT(fecha, '%d/%m/%Y') like ?", ['%'.$fecha.'%']);
+        return BusquedaGenerica::porFecha($query, $texto, ['@fecha']);
     }
 
     /** Clave de la sección: tipo de instancia y, salvo en "Otros", su nombre. */

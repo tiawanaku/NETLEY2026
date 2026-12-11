@@ -18,6 +18,9 @@ trait BusquedaPorCampo
 {
     public string $campoBusqueda = 'todos';
 
+    /** Si antes del cambio de campo se buscaba por fecha (ver updatedCampoBusqueda). */
+    protected bool $eraFechaBusqueda = false;
+
     /**
      * Campos propios de la pantalla; vacío = los de clientes ejecutivos.
      *
@@ -42,16 +45,33 @@ trait BusquedaPorCampo
         return BusquedaGenerica::aplicar($query, $texto, $this->campoBusqueda === 'todos' ? null : $this->campoBusqueda, $this->camposBusqueda());
     }
 
+    /** Si el campo elegido es una fecha: la barra muestra Día / Mes / Año. */
+    public function campoBusquedaEsFecha(): bool
+    {
+        return BusquedaGenerica::esCampoFecha($this->camposBusqueda(), $this->campoBusqueda);
+    }
+
     /** Si el selector se muestra en esta pantalla (ej. Ver gastos: solo "Por cliente"). */
     public function mostrarSelectorBusqueda(): bool
     {
         return true;
     }
 
+    public function updatingCampoBusqueda(): void
+    {
+        $this->eraFechaBusqueda = $this->campoBusquedaEsFecha();
+    }
+
     public function updatedCampoBusqueda(): void
     {
         if (! array_key_exists($this->campoBusqueda, $this->opcionesBusqueda())) {
             $this->campoBusqueda = 'todos';
+        }
+
+        // Al entrar o salir de "Fecha" se limpia lo buscado: el texto de una
+        // fecha ("04/__/____") no sirve para otro campo, ni al revés.
+        if ($this->eraFechaBusqueda !== $this->campoBusquedaEsFecha() && property_exists($this, 'tableSearch')) {
+            $this->tableSearch = '';
         }
 
         // Vuelve a la primera página de resultados.
