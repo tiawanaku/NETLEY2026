@@ -158,7 +158,7 @@ class PlanPagoRecalculo
 
             // 2) Recibo nuevo con los datos corregidos (PagoObserver suma su monto).
             $nuevo = Pago::create([
-                ...$pago->only(['caso_id', 'cliente_id', 'tipo_pago', 'nro_cuota', 'forma_pago', 'nro_cheque', 'banco', 'fecha_pago', 'sucursal']),
+                ...$pago->only(['caso_id', 'cliente_id', 'tipo_pago', 'nro_cuota', 'forma_pago', 'nro_cheque', 'banco', 'fecha_pago', 'sucursal', 'nota']),
                 ...collect($datos)->only(['monto', 'fecha_pago', 'forma_pago', 'nro_cheque', 'banco', 'sucursal'])->all(),
                 'nro_recibo' => Pago::siguienteRecibo(),
                 'registrado_por' => auth()->user()?->username,

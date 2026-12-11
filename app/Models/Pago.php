@@ -22,6 +22,7 @@ class Pago extends Model
         'fecha_pago',
         'nro_cuota',
         'sucursal',
+        'nota',
         'nro_recibo',
         'registrado_por',
         'anulado',

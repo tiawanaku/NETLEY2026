@@ -186,6 +186,13 @@
                     <td class="campo-etiqueta" style="padding-bottom: 5px;">Por concepto de:</td>
                     <td class="campo-valor" style="padding-bottom: 5px;">{{ $pago->concepto }} — Caso N° {{ $pago->caso_id }} — {{ $pago->caso?->materia_legal ?: "—" }} — {{ $pago->caso?->delito?->delito ?? ($pago->caso?->delito_texto ?: "—") }}</td>
                 </tr>
+                {{-- Nota del pago (opcional, último campo de "Pagar cuota"). --}}
+                @if (filled($pago->nota))
+                    <tr>
+                        <td class="campo-etiqueta" style="padding-bottom: 5px;">Nota:</td>
+                        <td class="campo-valor" style="padding-bottom: 5px;">{{ $pago->nota }}</td>
+                    </tr>
+                @endif
             </table>
 
         </td></tr></table>

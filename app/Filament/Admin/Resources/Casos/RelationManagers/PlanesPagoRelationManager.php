@@ -271,12 +271,18 @@ class PlanesPagoRelationManager extends RelationManager
                             ->options(['LA PAZ' => 'La Paz', 'SANTA CRUZ' => 'Santa Cruz', 'COCHABAMBA' => 'Cochabamba'])
                             ->default('LA PAZ')
                             ->required(),
+                        // Al final del formulario; se imprime en el recibo.
+                        Textarea::make('nota')
+                            ->label('Nota')
+                            ->rows(2)
+                            ->maxLength(255),
                     ])
                     ->action(function (PlanPago $record, array $data): void {
                         PlanPagoRecalculo::pagarCuota($record, (float) $data['monto'], [
                             ...CamposPago::datos($data),
                             'fecha_pago' => $data['fecha_pago'],
                             'sucursal' => $data['sucursal'],
+                            'nota' => filled($data['nota'] ?? null) ? trim($data['nota']) : null,
                         ]);
 
                         Notification::make()->title('Pago registrado')->success()->send();
