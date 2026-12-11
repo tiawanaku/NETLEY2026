@@ -30,7 +30,7 @@ use Livewire\Attributes\Url;
 /**
  * Escritorio: nueve tarjetas que funcionan como botones (Agenda del año,
  * Clientes agendados, Clientes ejecutivos, Casos pendientes, Pagos
- * pendientes, Pagos por cobrar, Datos financieros, Documentos faltantes,
+ * pendientes, Pagos por cobrar, Datos financieros no registrados, Documentos faltantes,
  * Requerimientos de hoy). Cada una con su detalle: por materia, vencidos /
  * por vencer, o una línea por abogado (EA = personal 1, Ernesto Arancibia,
  * y los que tengan rol Abogado en el sistema). Debajo
@@ -70,7 +70,7 @@ class Dashboard extends BaseDashboard implements HasTable
         'casos' => ['Casos pendientes', 'heroicon-o-briefcase', 'Casos activos'],
         'pagos' => ['Pagos pendientes', 'heroicon-o-banknotes', 'Cuotas atrasadas y que vencen en los próximos 7 días'],
         'por_cobrar' => ['Pagos por cobrar', 'heroicon-o-exclamation-circle', 'Casos cerrados que quedaron con saldo sin cobrar'],
-        'financieros' => ['Datos financieros', 'heroicon-o-calculator', 'Casos activos con saldo por pagar'],
+        'financieros' => ['Datos financieros no registrados', 'heroicon-o-calculator', 'Casos activos sin datos financieros de la contraparte'],
         'documentos' => ['Documentos faltantes', 'heroicon-o-document-arrow-up', 'Casos con documentos por subir'],
         'requerimientos' => ['Requerimientos de hoy', 'heroicon-o-clipboard-document-check', 'Actuados a realizar hoy'],
     ];
@@ -241,7 +241,7 @@ class Dashboard extends BaseDashboard implements HasTable
                 ->whereHas('caso', fn ($q) => $q->whereNotIn('estado', EstadoCaso::cerrados())
                     ->when($ids !== null, fn ($q2) => $q2->whereHas('personal', fn ($q3) => $q3->whereIn('personal.id', $ids)))),
             'documentos' => $this->casosActivos()->where('documentos_pendientes', true),
-            'financieros' => $this->casosActivos()->where('saldo', '>', 0),
+            'financieros' => $this->casosActivos()->sinDatosFinancierosContraparte(),
             // Igual que Pagos › Saldos por cobrar.
             'por_cobrar' => \App\Models\InformeCierreCaso::query()
                 ->whereIn('resultado', \App\Filament\Admin\Resources\Casos\Schemas\CierreCasoSchema::CON_PERDIDA)
@@ -447,7 +447,6 @@ class Dashboard extends BaseDashboard implements HasTable
             ->icon('heroicon-o-eye')
             ->url(fn (Caso $record): string => CasoResource::getUrl('edit', ['record' => $record]).match ($this->panel) {
                 'documentos' => '?relation=1',
-                'financieros' => '?relation=0',
                 default => '',
             });
     }
@@ -478,19 +477,17 @@ class Dashboard extends BaseDashboard implements HasTable
             'financieros' => $table
                 ->query($this->consultaFiltrada('financieros', $this->filtro)->with(['cliente', 'personal']))
                 ->searchable()->searchUsing(fn (Builder $query, string $search) => $this->buscar($query, $search))
-                ->defaultSort('saldo', 'desc')
-                ->recordUrl(fn (Caso $c) => CasoResource::getUrl('edit', ['record' => $c]).'?relation=0')
+                ->defaultSort('id', 'desc')
+                ->recordUrl(fn (Caso $c) => CasoResource::getUrl('edit', ['record' => $c]))
                 ->columns([
                     TextColumn::make('cliente.nro_cliente')->label('ID cliente'),
                     TextColumn::make('cliente.nombre_completo')->label('Nombre'),
                     TextColumn::make('id')->label('Caso')->formatStateUsing(fn ($state) => 'N° '.$state),
                     TextColumn::make('materia_legal')->label('Materia')->placeholder('—'),
                     TextColumn::make('abogados')->label('Abogado(s)')->state(fn (Caso $c) => $abogados($c)),
-                    TextColumn::make('saldo')->label('Saldo')->color('danger')->weight('bold')->sortable()
-                        ->formatStateUsing(fn ($state) => SaldosPorCobrar::bs($state)),
                 ])
                 ->recordActions([$this->botonVerCaso()])
-                ->emptyStateHeading('No hay casos activos con saldo'),
+                ->emptyStateHeading('Todos los casos activos tienen datos financieros de la contraparte'),
             'por_cobrar' => $table
                 ->query($this->consultaFiltrada('por_cobrar', $this->filtro)->with(['caso.cliente', 'caso.personal']))
                 ->searchable()->searchUsing(fn (Builder $query, string $search) => $this->buscar($query, $search))

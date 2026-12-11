@@ -173,6 +173,31 @@ class Caso extends Model
         return array_values($this->bienes_contraparte[$tipo] ?? []);
     }
 
+    /** Mínimo de datos financieros de la contraparte para darlos por registrados. */
+    public const MINIMO_DATOS_FINANCIEROS = 2;
+
+    /**
+     * Casos con menos de MINIMO_DATOS_FINANCIEROS datos financieros de la
+     * contraparte (Escritorio › Datos financieros no registrados). Cuenta
+     * como dato cada Sí/No elegido (cuentas bancarias, trabajo con contrato)
+     * y cada documento subido (procesos judiciales, propiedades, vehículos).
+     * Al guardar el caso los Sí/No sin elegir quedan como null en el JSON.
+     */
+    public function scopeSinDatosFinancierosContraparte(\Illuminate\Database\Eloquent\Builder $query): void
+    {
+        $partes = [];
+
+        foreach (array_keys(self::SI_NO_CONTRAPARTE) as $clave) {
+            $partes[] = "(CASE WHEN COALESCE(JSON_UNQUOTE(JSON_EXTRACT(casos.financieros_contraparte, '$.{$clave}')), 'null') IN ('null', '') THEN 0 ELSE 1 END)";
+        }
+
+        foreach (array_keys(self::BIENES_CONTRAPARTE) as $clave) {
+            $partes[] = "COALESCE(JSON_LENGTH(casos.bienes_contraparte, '$.{$clave}'), 0)";
+        }
+
+        $query->whereRaw('('.implode(' + ', $partes).') < ?', [self::MINIMO_DATOS_FINANCIEROS]);
+    }
+
     /** Personas de la contraparte con al menos un dato cargado. */
     public function contraparteCargada(): array
     {
