@@ -196,6 +196,10 @@ class AdminPanelProvider extends PanelProvider
                                 ->icon('heroicon-o-archive-box')
                                 ->url(CasoResource::getUrl('index').'?tab=cerrados')
                                 ->isActiveWhen(fn (): bool => CasoResource::pestanaActual() === 'cerrados'),
+                            NavigationItem::make('Casos cerrados pendientes')
+                                ->icon('heroicon-o-clock')
+                                ->url(CasoResource::getUrl('index').'?tab=pendientes')
+                                ->isActiveWhen(fn (): bool => CasoResource::pestanaActual() === 'pendientes'),
                             NavigationItem::make('Casos eliminados')
                                 ->icon('heroicon-o-trash')
                                 ->url(CasoResource::getUrl('index').'?tab=eliminados')

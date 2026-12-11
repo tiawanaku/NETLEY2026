@@ -87,9 +87,10 @@ class CasosTable
             ])
             ->modifyUngroupedRecordActionsUsing(fn ($action) => $action->button())
             ->recordActions([
-                CasoActions::verCliente()->label('Ver cliente')->hidden(fn (Caso $record) => $record->trashed()),
+                CasoActions::verCliente()->label('Ver cliente')->hidden(fn (Caso $record, $livewire) => $record->trashed() || static::enPendientes($livewire)),
                 // La ficha (también la de un caso eliminado, para revisarlo).
-                EditAction::make()->label('Ver caso')->icon('heroicon-o-eye'),
+                // En "Casos cerrados pendientes" es el único botón: "Ver".
+                EditAction::make()->label(fn ($livewire) => static::enPendientes($livewire) ? 'Ver' : 'Ver caso')->icon('heroicon-o-eye'),
                 CasoActions::descargarDocumentoEliminacion()->label('Documento'),
                 CasoActions::restaurar(),
                 ActionGroup::make([
@@ -99,7 +100,7 @@ class CasosTable
                     CasoActions::reactivarPendiente(),
                     CasoActions::informeCierrePdf(),
                     CasoActions::eliminar(),
-                ])->hidden(fn (Caso $record) => $record->trashed()),
+                ])->hidden(fn (Caso $record, $livewire) => $record->trashed() || static::enPendientes($livewire)),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
@@ -123,5 +124,11 @@ class CasosTable
                         ->deselectRecordsAfterCompletion(),
                 ]),
             ]);
+    }
+
+    /** ¿Pestaña "Casos cerrados pendientes" del listado (ver ListCasos)? */
+    protected static function enPendientes($livewire): bool
+    {
+        return ($livewire->activeTab ?? null) === 'pendientes';
     }
 }

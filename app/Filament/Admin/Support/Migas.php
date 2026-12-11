@@ -189,6 +189,7 @@ class Migas
             ['Cliente Ejecutivo'],
             [match ($pestana) {
                 'cerrados' => 'Casos cerrados',
+                'pendientes' => 'Casos cerrados pendientes',
                 'eliminados' => 'Casos eliminados',
                 default => 'Casos',
             }],

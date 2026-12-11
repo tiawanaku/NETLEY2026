@@ -15,7 +15,9 @@ use Filament\View\PanelsRenderHook;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Listado de casos con pestañas: Todos / Casos cerrados / Casos eliminados.
+ * Listado de casos con pestañas: Todos / Casos cerrados / Casos cerrados
+ * pendientes (estado Pendiente: ganados con patrocinio HiH sin costas
+ * iniciadas) / Casos eliminados.
  * En modo simple (ver ModoMenu) cada una se abre desde su ítem del menú
  * lateral (?tab=...) y la barra de pestañas no se dibuja, igual que en
  * Consultas.
@@ -72,6 +74,7 @@ class ListCasos extends ListRecords
     {
         return match ($this->activeTab) {
             'cerrados' => 'Casos cerrados',
+            'pendientes' => 'Casos cerrados pendientes',
             'eliminados' => 'Casos eliminados',
             default => 'Casos',
         };
@@ -99,6 +102,8 @@ class ListCasos extends ListRecords
             // aún no iniciaron costas y costos) siguen en la lista general.
             'cerrados' => Tab::make('Casos cerrados')
                 ->modifyQueryUsing(fn (Builder $query) => $query->where('estado', EstadoCaso::Cerrado)),
+            'pendientes' => Tab::make('Casos cerrados pendientes')
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('estado', EstadoCaso::Pendiente)),
         ];
 
         if (auth()->user()?->puede('eliminar')) {

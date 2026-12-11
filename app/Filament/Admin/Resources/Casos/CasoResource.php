@@ -72,10 +72,16 @@ class CasoResource extends Resource
                 ->sort(static::getNavigationSort() + 10)
                 ->isActiveWhen(fn (): bool => static::pestanaActual() === 'cerrados')
                 ->url("{$base}?tab=cerrados"),
+            NavigationItem::make('Casos cerrados pendientes')
+                ->group(static::getNavigationGroup())
+                ->icon('heroicon-o-clock')
+                ->sort(static::getNavigationSort() + 11)
+                ->isActiveWhen(fn (): bool => static::pestanaActual() === 'pendientes')
+                ->url("{$base}?tab=pendientes"),
             NavigationItem::make('Casos eliminados')
                 ->group(static::getNavigationGroup())
                 ->icon('heroicon-o-trash')
-                ->sort(static::getNavigationSort() + 11)
+                ->sort(static::getNavigationSort() + 12)
                 ->visible(fn (): bool => auth()->user()?->puede('eliminar') ?? false)
                 ->isActiveWhen(fn (): bool => static::pestanaActual() === 'eliminados')
                 ->url("{$base}?tab=eliminados"),
@@ -103,6 +109,7 @@ class CasoResource extends Resource
         return match (true) {
             $caso?->trashed() => 'eliminados',
             $caso?->estado === EstadoCaso::Cerrado => 'cerrados',
+            $caso?->estado === EstadoCaso::Pendiente => 'pendientes',
             default => null,
         };
     }
