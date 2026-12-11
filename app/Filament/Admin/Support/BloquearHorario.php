@@ -282,20 +282,7 @@ class BloquearHorario
                     ->label('Imprimir')
                     ->icon('heroicon-o-printer')
                     ->color('gray')
-                    ->action(function () use ($arguments) {
-                        $b = BloqueoAgenda::with(['personal', 'cliente', 'caso'])->find($arguments['id'] ?? 0);
-
-                        if (! $b) {
-                            Notification::make()->title('Este horario ya no está bloqueado')->danger()->send();
-
-                            return null;
-                        }
-
-                        return response()->streamDownload(
-                            fn () => print (\Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.declaracion-bloqueo', ['bloqueo' => $b])->output()),
-                            'declaracion-jurada-'.$b->fecha?->format('Y-m-d').'-'.str_replace(':', '', $b->desde).'.pdf',
-                        );
-                    }),
+                    ->action(fn () => static::descargarDeclaracion(BloqueoAgenda::find($arguments['id'] ?? 0))),
                 Action::make('quitarBloqueoConMotivo')
                     ->label('Quitar')
                     ->icon('heroicon-o-trash')
@@ -312,21 +299,40 @@ class BloquearHorario
                             ->rows(3)
                             ->maxLength(1000),
                     ])
-                    ->action(function (array $data) use ($arguments): void {
-                        $b = BloqueoAgenda::find($arguments['id'] ?? 0);
-
-                        if (! $b || ! $b->puedeQuitar(auth()->user())) {
-                            Notification::make()->title('No puedes quitar este bloqueo')->danger()->send();
-
-                            return;
-                        }
-
-                        $b->update(['motivo_quitado' => trim($data['motivo_quitado']), 'quitado_por' => auth()->id()]);
-                        $b->delete();
-                        Notification::make()->title('Bloqueo quitado')->success()->send();
-                    })
+                    ->action(fn (array $data) => static::quitarConMotivo(BloqueoAgenda::find($arguments['id'] ?? 0), $data['motivo_quitado']))
                     ->cancelParentActions(),
             ]);
+    }
+
+    /** PDF de la declaración jurada del abogado por ese horario bloqueado. */
+    public static function descargarDeclaracion(?BloqueoAgenda $b)
+    {
+        if (! $b) {
+            Notification::make()->title('Este horario ya no está bloqueado')->danger()->send();
+
+            return null;
+        }
+
+        $b->loadMissing(['personal', 'cliente', 'caso']);
+
+        return response()->streamDownload(
+            fn () => print (\Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.declaracion-bloqueo', ['bloqueo' => $b])->output()),
+            'declaracion-jurada-'.$b->fecha?->format('Y-m-d').'-'.str_replace(':', '', $b->desde).'.pdf',
+        );
+    }
+
+    /** Quita el bloqueo (queda guardado con el motivo y quién lo quitó). */
+    public static function quitarConMotivo(?BloqueoAgenda $b, string $motivo): void
+    {
+        if (! $b || ! $b->puedeQuitar(auth()->user())) {
+            Notification::make()->title('No puedes quitar este bloqueo')->danger()->send();
+
+            return;
+        }
+
+        $b->update(['motivo_quitado' => trim($motivo), 'quitado_por' => auth()->id()]);
+        $b->delete();
+        Notification::make()->title('Bloqueo quitado')->success()->send();
     }
 
     /** "Quitar" un bloqueo desde el Calendario (con confirmación). */

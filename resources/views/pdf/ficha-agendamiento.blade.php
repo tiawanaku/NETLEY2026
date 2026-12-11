@@ -188,10 +188,20 @@
         </table>
     </div>
 
-    <div class="firma">
-        <div class="linea"></div>
-        <div style="font-weight:bold;">{{ $vigente?->personal->pluck('nombre_completo')->join(', ') ?: '—' }}</div>
-        <div class="cargo">Abogado responsable</div>
-    </div>
+    {{-- Firmas del cliente y del abogado, lado a lado. --}}
+    <table class="firmas" style="width:100%; margin-top:95px; border-collapse:collapse;">
+        <tr>
+            <td style="width:50%; text-align:center; vertical-align:top; padding:0 15px;">
+                <div class="linea" style="border-top:1px solid #6b7280; width:240px; margin:0 auto 5px;"></div>
+                <div style="font-weight:bold;">{{ trim($consulta->nombres.' '.$consulta->ap_paterno.' '.$consulta->ap_materno) ?: '—' }}</div>
+                <div class="cargo" style="font-size:8px; letter-spacing:1.5px; text-transform:uppercase; color:#6b7280;">Cliente</div>
+            </td>
+            <td style="width:50%; text-align:center; vertical-align:top; padding:0 15px;">
+                <div class="linea" style="border-top:1px solid #6b7280; width:240px; margin:0 auto 5px;"></div>
+                <div style="font-weight:bold;">{{ $vigente?->personal->pluck('nombre_completo')->join(', ') ?: '—' }}</div>
+                <div class="cargo" style="font-size:8px; letter-spacing:1.5px; text-transform:uppercase; color:#6b7280;">Abogado responsable</div>
+            </td>
+        </tr>
+    </table>
 </body>
 </html>

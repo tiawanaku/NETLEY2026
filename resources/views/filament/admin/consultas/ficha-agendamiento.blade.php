@@ -164,10 +164,17 @@
         @endif
     </section>
 
-    {{-- Firma --}}
-    <div class="netley-ficha-firma">
-        <div class="netley-ficha-firma-linea"></div>
-        <strong>{{ $vigente?->personal->pluck('nombre_completo')->join(', ') ?: '—' }}</strong>
-        <span>Abogado responsable</span>
+    {{-- Firmas del cliente y del abogado (estilo en línea: public/build no se despliega). --}}
+    <div style="display:flex; flex-wrap:wrap; justify-content:space-around; gap:1.5rem;">
+        <div class="netley-ficha-firma">
+            <div class="netley-ficha-firma-linea"></div>
+            <strong>{{ trim($consulta->nombres.' '.$consulta->ap_paterno.' '.$consulta->ap_materno) ?: '—' }}</strong>
+            <span>Cliente</span>
+        </div>
+        <div class="netley-ficha-firma">
+            <div class="netley-ficha-firma-linea"></div>
+            <strong>{{ $vigente?->personal->pluck('nombre_completo')->join(', ') ?: '—' }}</strong>
+            <span>Abogado responsable</span>
+        </div>
     </div>
 </div>

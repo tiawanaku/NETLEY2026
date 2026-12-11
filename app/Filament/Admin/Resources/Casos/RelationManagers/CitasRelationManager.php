@@ -4,6 +4,8 @@ namespace App\Filament\Admin\Resources\Casos\RelationManagers;
 
 use App\Filament\Admin\Resources\Casos\Actions\CasoActions;
 use App\Filament\Admin\Support\AgendaPreview;
+use App\Filament\Admin\Support\BloquearHorario;
+use App\Models\BloqueoAgenda;
 use App\Filament\Admin\Support\CampoHora;
 use App\Models\Caso;
 use App\Models\Cita;
@@ -18,13 +20,16 @@ use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Pestaña "Citas" de la ficha del caso, en dos tablas (a pedido): esta,
  * "Citas pendientes" (de hoy en adelante y no anuladas, con el botón para
  * agendar una nueva), y CitasCerradasRelationManager (pasadas o anuladas).
  * Incluye las citas agendadas para el caso y las de su consulta de origen
- * (antes de ser cliente ejecutivo).
+ * (antes de ser cliente ejecutivo), y los horarios bloqueados en la agenda
+ * del personal para este caso o su cliente (filas "Bloqueo", con id negativo).
  */
 class CitasRelationManager extends RelationManager
 {
@@ -70,7 +75,7 @@ class CitasRelationManager extends RelationManager
             // Las del caso y las de la consulta con la que empezó (agrupadas
             // entre paréntesis para que el filtro pendientes/cerradas aplique a ambas).
             ->query(fn () => Cita::query()
-                ->where(fn (Builder $q) => $q->where('caso_id', $caso->getKey())->orWhereIn('consulta_id', $consultas))
+                ->fromSub(static::citasYBloqueos($caso, $consultas), 'citas')
                 ->where(fn (Builder $q) => static::cerradas()
                     ? $q->where('anulada', true)->orWhere('realizada', true)->orWhereDate('fecha', '<', today())
                     : $q->where('anulada', false)->where('realizada', false)->where(fn (Builder $q2) => $q2->whereNull('fecha')->orWhereDate('fecha', '>=', today())))
@@ -82,24 +87,38 @@ class CitasRelationManager extends RelationManager
                     ->formatStateUsing(fn ($state, Cita $record) => $record->horario ?: '—'),
                 TextColumn::make('personal.nombre_completo')
                     ->label('Con')
+                    ->state(fn (Cita $record) => $record->es_bloqueo
+                        ? array_filter([$this->bloqueo($record)?->personal?->nombre_completo])
+                        : $record->personal->pluck('nombre_completo')->all())
                     ->listWithLineBreaks()
                     ->placeholder('—'),
-                TextColumn::make('detalle')->label('Nota')->wrap()->limit(80)->placeholder('—'),
+                TextColumn::make('detalle')
+                    ->label('Nota')
+                    ->formatStateUsing(fn ($state, Cita $record) => $record->es_bloqueo ? 'Horario bloqueado: '.$state : $state)
+                    ->wrap()
+                    ->limit(80)
+                    ->placeholder('—'),
                 // Cerradas: el motivo con que se canceló o anuló, o la observación de la realizada (última anotación).
                 TextColumn::make('motivo')
                     ->label('Motivo')
                     ->wrap()
                     ->placeholder('—')
                     ->visible(static::cerradas())
-                    ->state(fn (Cita $record) => ($record->anulada || $record->realizada) && preg_match('/— (?:Cancelada|Anulada|Realizada): (.*)$/u', (string) collect(explode("\n", (string) $record->observaciones))->filter()->last(), $m) ? $m[1] : null),
+                    ->state(fn (Cita $record) => $record->es_bloqueo ? $record->observaciones : (($record->anulada || $record->realizada) && preg_match('/— (?:Cancelada|Anulada|Realizada): (.*)$/u', (string) collect(explode("\n", (string) $record->observaciones))->filter()->last(), $m) ? $m[1] : null)),
                 TextColumn::make('origen_cita')
                     ->label('Origen')
-                    ->state(fn (Cita $record) => $record->caso_id ? 'Caso' : 'Consulta')
+                    ->state(fn (Cita $record) => $record->es_bloqueo ? 'Bloqueo' : ($record->caso_id ? 'Caso' : 'Consulta'))
                     ->badge()
-                    ->color(fn (string $state) => $state === 'Caso' ? 'info' : 'gray'),
+                    ->color(fn (string $state) => match ($state) {
+                        'Caso' => 'info',
+                        'Bloqueo' => 'danger',
+                        default => 'gray',
+                    }),
                 TextColumn::make('estado_cita')
                     ->label('Estado')
                     ->state(fn (Cita $record) => match (true) {
+                        $record->es_bloqueo && $record->anulada => 'Quitado',
+                        (bool) $record->es_bloqueo => 'Bloqueado',
                         $record->anulada && self::fueCancelada($record) => 'Cancelada',
                         $record->anulada => 'Anulada',
                         $record->realizada,
@@ -109,7 +128,7 @@ class CitasRelationManager extends RelationManager
                     })
                     ->badge()
                     ->color(fn (string $state) => match ($state) {
-                        'Anulada' => 'danger',
+                        'Anulada', 'Quitado', 'Bloqueado' => 'danger',
                         'Cancelada' => 'danger',
                         'Realizada' => 'gray',
                         'Confirmada' => 'success',
@@ -122,24 +141,104 @@ class CitasRelationManager extends RelationManager
             ->headerActions(static::cerradas() ? [] : [
                 CasoActions::agendarCita()->label('Agendar nueva cita'),
             ])
-            // Pendientes: imprimir su formulario y "Acción" (reprogramar,
-            // cancelar o anular, cada una con su motivo en observaciones).
+            // Pendientes: "Acción" (reprogramar, cancelar o anular, cada una
+            // con su motivo en observaciones) y luego imprimir su formulario.
             ->recordActions(static::cerradas() ? [] : [
-                $this->imprimirFormulario(),
                 ActionGroup::make([
                     $this->marcarRealizada(),
                     $this->reprogramar(),
                     $this->cerrarCita('cancelar', 'Cancelar cita', 'Cancelada', 'heroicon-o-no-symbol', 'warning'),
                     $this->cerrarCita('anular', 'Anular cita', 'Anulada', 'heroicon-o-x-circle', 'danger'),
+                    $this->quitarBloqueo(),
                 ])
                     ->label('Acción')
                     ->icon('heroicon-m-ellipsis-vertical')
                     ->button()
                     ->size('sm')
                     ->color('gray'),
+                $this->imprimirFormulario(),
+                $this->imprimirDeclaracion(),
             ])
             ->emptyStateHeading(static::cerradas() ? 'No hay citas cerradas' : 'No hay citas pendientes')
             ->emptyStateDescription(static::cerradas() ? null : 'Agenda una con "Agendar nueva cita".');
+    }
+
+    /**
+     * Citas del caso y de su consulta de origen, más los horarios bloqueados
+     * (también los quitados) para este caso o, sin caso, para su cliente. Los
+     * bloqueos van con las columnas de una cita: id negativo, hora_desde como
+     * hora, el motivo como detalle, el motivo de quitado como observaciones y
+     * "quitado" como anulada.
+     */
+    protected static function citasYBloqueos(Caso $caso, $consultas): \Illuminate\Database\Query\Builder
+    {
+        $columnas = Schema::getColumnListing('citas');
+        $bloqueo = [
+            'id' => DB::raw('-bloqueos_agenda.id as id'),
+            'caso_id' => 'bloqueos_agenda.caso_id',
+            'fecha' => 'bloqueos_agenda.fecha',
+            'hora' => 'bloqueos_agenda.hora_desde as hora',
+            'hora_hasta' => 'bloqueos_agenda.hora_hasta',
+            'detalle' => 'bloqueos_agenda.motivo as detalle',
+            'observaciones' => 'bloqueos_agenda.motivo_quitado as observaciones',
+            'anulada' => DB::raw('(bloqueos_agenda.deleted_at is not null) as anulada'),
+            'realizada' => DB::raw('0 as realizada'),
+            'confirmada' => DB::raw('0 as confirmada'),
+            'created_at' => 'bloqueos_agenda.created_at',
+            'updated_at' => 'bloqueos_agenda.updated_at',
+        ];
+
+        $citas = DB::table('citas')
+            ->select(array_map(fn ($c) => 'citas.'.$c, $columnas))
+            ->addSelect(DB::raw('0 as es_bloqueo'))
+            ->where(fn ($q) => $q->where('caso_id', $caso->getKey())->orWhereIn('consulta_id', $consultas));
+
+        $bloqueos = DB::table('bloqueos_agenda')
+            ->select(array_map(fn ($c) => $bloqueo[$c] ?? DB::raw('null as '.$c), $columnas))
+            ->addSelect(DB::raw('1 as es_bloqueo'))
+            ->where(fn ($q) => $q->where('bloqueos_agenda.caso_id', $caso->getKey())
+                ->orWhere(fn ($q2) => $q2->whereNull('bloqueos_agenda.caso_id')->where('bloqueos_agenda.cliente_id', $caso->cliente_id ?: 0)));
+
+        return $citas->unionAll($bloqueos);
+    }
+
+    /** El bloqueo de una fila "Bloqueo" (también si ya se quitó). */
+    protected function bloqueo(Cita $record): ?BloqueoAgenda
+    {
+        return $record->es_bloqueo
+            ? BloqueoAgenda::withTrashed()->with('personal')->find(-$record->getKey())
+            : null;
+    }
+
+    /** Fila "Bloqueo": declaración jurada del abogado (como en el Calendario). */
+    protected function imprimirDeclaracion(): Action
+    {
+        return Action::make('imprimirDeclaracionBloqueo')
+            ->label('Imprimir')
+            ->icon('heroicon-o-printer')
+            ->button()
+            ->size('sm')
+            ->color('gray')
+            ->visible(fn (Cita $record): bool => (bool) $record->es_bloqueo)
+            ->action(fn (Cita $record) => BloquearHorario::descargarDeclaracion($this->bloqueo($record)));
+    }
+
+    /** Fila "Bloqueo" pendiente: quitarlo con su motivo (como en el Calendario). */
+    protected function quitarBloqueo(): Action
+    {
+        return Action::make('quitarBloqueoCaso')
+            ->label('Quitar bloqueo')
+            ->icon('heroicon-o-trash')
+            ->color('danger')
+            ->visible(fn (Cita $record): bool => $record->es_bloqueo && ! $record->anulada
+                && (bool) $this->bloqueo($record)?->puedeQuitar(auth()->user()))
+            ->modalHeading('Quitar horario bloqueado')
+            ->modalDescription('Escribe el motivo por el que se quita. Se podrán volver a agendar citas en ese horario.')
+            ->modalSubmitActionLabel('Quitar')
+            ->schema([
+                Textarea::make('motivo_quitado')->label('Detalle')->required()->rows(3)->maxLength(1000),
+            ])
+            ->action(fn (Cita $record, array $data) => BloquearHorario::quitarConMotivo($this->bloqueo($record), $data['motivo_quitado']));
     }
 
     /** ¿La última anotación del historial es "Cancelada"? (si no, la cita está anulada). */
@@ -157,6 +256,7 @@ class CitasRelationManager extends RelationManager
     protected function imprimirFormulario(): Action
     {
         return Action::make('imprimirFormulario')
+            ->visible(fn (Cita $record): bool => ! $record->es_bloqueo)
             ->label('Imprimir')
             ->icon('heroicon-o-printer')
             ->button()
@@ -186,6 +286,7 @@ class CitasRelationManager extends RelationManager
     protected function marcarRealizada(): Action
     {
         return Action::make('realizadaCita')
+            ->visible(fn (Cita $record): bool => ! $record->es_bloqueo)
             ->label('Cita realizada')
             ->icon('heroicon-o-check-circle')
             ->color('success')
@@ -212,6 +313,7 @@ class CitasRelationManager extends RelationManager
     protected function reprogramar(): Action
     {
         return Action::make('reprogramarCita')
+            ->visible(fn (Cita $record): bool => ! $record->es_bloqueo)
             ->label('Reprogramar cita')
             ->icon('heroicon-o-arrow-path')
             ->color('info')
@@ -262,6 +364,7 @@ class CitasRelationManager extends RelationManager
     protected function cerrarCita(string $nombre, string $titulo, string $estado, string $icono, string $color): Action
     {
         return Action::make($nombre.'Cita')
+            ->visible(fn (Cita $record): bool => ! $record->es_bloqueo)
             ->label($titulo)
             ->icon($icono)
             ->color($color)
