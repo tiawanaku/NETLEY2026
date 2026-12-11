@@ -64,7 +64,9 @@ class BloquearHorario
                             $set('cliente_nombre', filled($state) ? Cliente::find($state)?->nombre_completo : null);
                             // Si el cliente tiene un solo caso, queda elegido.
                             $casos = self::opcionesCasos(filled($state) ? (int) $state : null);
-                            $set('caso_id', count($casos) === 1 ? array_key_first($casos) : null);
+                            $casoId = count($casos) === 1 ? array_key_first($casos) : null;
+                            $set('caso_id', $casoId);
+                            self::cargarEncargado($casoId, $set);
                         }),
                     TextInput::make('cliente_nombre')
                         ->label('Nombre del cliente')
@@ -79,8 +81,11 @@ class BloquearHorario
                     ->options(fn (Get $get): array => self::opcionesCasos(filled($get('cliente_id')) ? (int) $get('cliente_id') : null))
                     ->disabled(fn (Get $get): bool => blank($get('cliente_id')))
                     ->required(fn (Get $get): bool => filled($get('cliente_id')))
-                    ->native(false),
-                // Solo el administrador elige el personal.
+                    ->native(false)
+                    ->live()
+                    ->afterStateUpdated(fn ($state, Set $set) => self::cargarEncargado(filled($state) ? (int) $state : null, $set)),
+                // Solo el administrador elige el personal; se carga solo con el
+                // encargado del caso elegido (y lo puede cambiar).
                 Select::make('personal_id')
                     ->label('Personal')
                     ->options(fn () => Personal::query()->orderBy('nombres')->get()->mapWithKeys(fn (Personal $p) => [$p->id => $p->nombre_completo]))
@@ -168,6 +173,23 @@ class BloquearHorario
             ->get()
             ->mapWithKeys(fn (Cliente $c) => [$c->id => 'ID '.$c->numero.' · '.$c->nombre_completo.($c->ci ? ' · CI '.$c->ci : '')])
             ->all();
+    }
+
+    /**
+     * Administrador: al elegir el caso, "Personal" toma al encargado del caso
+     * (el abogado asignado). Sin caso o sin encargado, no cambia lo elegido.
+     */
+    protected static function cargarEncargado(?int $casoId, Set $set): void
+    {
+        if (! self::esAdmin() || ! $casoId) {
+            return;
+        }
+
+        $encargado = Caso::find($casoId)?->personal()->orderBy('caso_personal.id')->value('personal.id');
+
+        if ($encargado) {
+            $set('personal_id', (int) $encargado);
+        }
     }
 
     /** Casos elegibles del cliente. @return array<int, string> */
