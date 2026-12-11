@@ -45,6 +45,12 @@ class CasoForm
         };
     }
 
+    /** "Datos financieros del denunciado" / "… de los demandantes" / "… de la contraparte". */
+    public static function tituloFinancierosContraparte(?string $apersonamiento, int $cantidad): string
+    {
+        return 'Datos financieros '.mb_substr(self::tituloContraparte($apersonamiento, $cantidad), mb_strlen('Datos '));
+    }
+
     /**
      * Apersonamiento del cliente. Un valor fuera de la lista (casos
      * antiguos, u "Otros" especificado a mano) se agrega para que se vea.
@@ -169,6 +175,27 @@ class CasoForm
                     ->columnSpanFull()
                     // Caso eliminado: solo si tenía contraparte cargada.
                     ->visible(fn (?Caso $record) => ! $record?->trashed() || filled($record?->contraparte)),
+
+                // Datos financieros de la contraparte: el título sigue al de
+                // arriba (cliente Denunciante → "Datos financieros del
+                // denunciado"). Tabla en filas (vista financieros-contraparte):
+                // procesos judiciales, propiedades y vehículos con su cantidad
+                // de documentos y "Ver" (con "Agregar" al editar); cuentas
+                // bancarias y trabajo con contrato, solo Sí / No.
+                Section::make(fn (Get $get) => self::tituloFinancierosContraparte($get('apersonamiento'), count($get('contraparte') ?? [])))
+                    ->icon('heroicon-o-banknotes')
+                    ->inlineLabel(false)
+                    ->schema([
+                        // Sí / No: los botones de la vista escriben aquí y se guardan con "Guardar".
+                        Group::make([
+                            \Filament\Forms\Components\Hidden::make('cuentas_bancarias'),
+                            \Filament\Forms\Components\Hidden::make('trabajo_contrato'),
+                        ])->statePath('financieros_contraparte'),
+                        \Filament\Schemas\Components\View::make('filament.admin.casos.financieros-contraparte'),
+                    ])
+                    ->columnSpanFull()
+                    ->visible(fn (string $operation, ?Caso $record) => $operation === 'edit'
+                        && (! $record?->trashed() || filled($record?->financieros_contraparte) || filled($record?->bienes_contraparte))),
 
                 // Caso eliminado: fecha y justificación, resaltadas (como
                 // "Personal retirado").

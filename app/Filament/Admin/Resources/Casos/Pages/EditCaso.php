@@ -195,6 +195,74 @@ class EditCaso extends EditRecord
         ];
     }
 
+    /* ---------- Datos financieros de la contraparte ---------- */
+
+    /** "Agregar" (solo al editar): sube un documento a procesos judiciales, propiedades o vehículos. */
+    public function agregarBienContraparteAction(): Action
+    {
+        return Action::make('agregarBienContraparte')
+            ->modalHeading(fn (array $arguments) => 'Agregar documento · '.(\App\Models\Caso::BIENES_CONTRAPARTE[$arguments['tipo'] ?? ''] ?? ''))
+            ->modalWidth('lg')
+            ->modalSubmitActionLabel('Guardar')
+            ->modalCancelActionLabel('Cancelar')
+            ->visible(fn () => $this->editando && auth()->user()?->puede('editar'))
+            ->schema([
+                \Filament\Forms\Components\FileUpload::make('ruta')
+                    ->label('Documento')
+                    ->directory('documentos-contraparte')
+                    ->storeFileNamesIn('nombre')
+                    ->maxSize(20480)
+                    ->required(),
+                \Filament\Forms\Components\TextInput::make('descripcion')->label('Descripción')->maxLength(150),
+            ])
+            ->action(function (array $data, array $arguments): void {
+                $tipo = $arguments['tipo'] ?? '';
+                abort_unless(isset(\App\Models\Caso::BIENES_CONTRAPARTE[$tipo]), 404);
+
+                $caso = $this->getRecord();
+                $bienes = $caso->bienes_contraparte ?? [];
+                $bienes[$tipo] = [...array_values($bienes[$tipo] ?? []), [
+                    'ruta' => $data['ruta'],
+                    'nombre' => $data['nombre'] ?? basename((string) $data['ruta']),
+                    'descripcion' => filled($data['descripcion'] ?? null) ? trim($data['descripcion']) : null,
+                    'fecha' => now()->toDateString(),
+                    'subido_por' => auth()->id(),
+                ]];
+                $caso->update(['bienes_contraparte' => $bienes]);
+
+                \Filament\Notifications\Notification::make()->title('Documento agregado')->success()->send();
+            });
+    }
+
+    /** "Ver": lista flotante de los documentos; al pulsar uno se descarga. */
+    public function verBienesContraparteAction(): Action
+    {
+        return Action::make('verBienesContraparte')
+            ->modalHeading(fn (array $arguments) => \App\Models\Caso::BIENES_CONTRAPARTE[$arguments['tipo'] ?? ''] ?? 'Documentos')
+            ->modalWidth('2xl')
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Cerrar')
+            ->modalContent(fn (array $arguments): View => view('filament.admin.casos.bienes-contraparte-lista', [
+                'tipo' => $arguments['tipo'] ?? '',
+                'documentos' => $this->getRecord()->fresh()->documentosBienContraparte($arguments['tipo'] ?? ''),
+            ]));
+    }
+
+    /** Descarga un documento de la lista de "Ver". */
+    public function descargarBienContraparte(string $tipo, int $indice): ?\Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $doc = $this->getRecord()->documentosBienContraparte($tipo)[$indice] ?? null;
+        $disco = \Illuminate\Support\Facades\Storage::disk(config('filament.default_filesystem_disk', config('filesystems.default')));
+
+        if (! $doc || ! $disco->exists($doc['ruta'])) {
+            \Filament\Notifications\Notification::make()->title('No se encontró el archivo')->danger()->send();
+
+            return null;
+        }
+
+        return $disco->download($doc['ruta'], $doc['nombre'] ?? basename($doc['ruta']));
+    }
+
     /** Ficha de este caso; con $editar abre directo en modo edición. */
     protected function urlFicha(bool $editar = false): string
     {

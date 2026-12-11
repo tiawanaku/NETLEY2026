@@ -34,6 +34,8 @@ class Caso extends Model
         'apersonamiento',
         'colitigantes',
         'contraparte',
+        'financieros_contraparte',
+        'bienes_contraparte',
         'reactivaciones',
         'servicio_psicologia',
         'servicio_trabajo_social',
@@ -147,6 +149,30 @@ class Caso extends Model
         return array_values(array_filter($this->colitigantes ?? [], fn ($p) => is_array($p) && filled($p['nombre'] ?? null)));
     }
 
+    /** Datos financieros de la contraparte con documentos (se muestra la cantidad). */
+    public const BIENES_CONTRAPARTE = [
+        'procesos_judiciales' => 'Procesos judiciales',
+        'propiedades' => 'Propiedades',
+        'vehiculos' => 'Vehículos',
+    ];
+
+    /** Datos financieros de la contraparte que son solo Sí / No. */
+    public const SI_NO_CONTRAPARTE = [
+        'cuentas_bancarias' => 'Cuentas bancarias',
+        'trabajo_contrato' => 'Trabajo con contrato',
+    ];
+
+    /**
+     * Documentos de un dato financiero de la contraparte (procesos
+     * judiciales, propiedades o vehículos).
+     *
+     * @return array<int, array{ruta: string, nombre: ?string, descripcion: ?string, fecha: ?string}>
+     */
+    public function documentosBienContraparte(string $tipo): array
+    {
+        return array_values($this->bienes_contraparte[$tipo] ?? []);
+    }
+
     /** Personas de la contraparte con al menos un dato cargado. */
     public function contraparteCargada(): array
     {
@@ -162,6 +188,8 @@ class Caso extends Model
             'especialidad' => Especialidad::class,
             'estado' => EstadoCaso::class,
             'contraparte' => 'array',
+            'financieros_contraparte' => 'array',
+            'bienes_contraparte' => 'array',
             'reactivaciones' => 'array',
             'colitigantes' => 'array',
             'servicio_psicologia' => 'boolean',
