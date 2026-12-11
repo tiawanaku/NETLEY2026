@@ -23,7 +23,10 @@ class ReagendarCitaAction
             ->color('warning')
             ->schema([
                 DatePicker::make('fecha')->required()->extraInputAttributes(['data-enter-nav' => 'true']),
-                CampoHora::make('hora')->label('Hora')->required(),
+                \Filament\Schemas\Components\Grid::make(2)->schema([
+                    CampoHora::make('hora')->label('Hora desde')->required(),
+                    CampoHora::make('hora_hasta')->label('Hora hasta')->required()->rule(\App\Filament\Admin\Resources\Casos\Actions\CasoActions::reglaHoraHasta()),
+                ])->columnSpanFull(),
                 CamposServicios::make(),
                 TextInput::make('bs_iguala')->label('Bs. Iguala')->numeric()->integer()->prefix('Bs.')->extraInputAttributes(['data-enter-nav' => 'true']),
                 TextInput::make('bs_anticipo')->label('Bs. Anticipo')->numeric()->integer()->prefix('Bs.')->extraInputAttributes(['data-enter-nav' => 'true']),
@@ -42,6 +45,7 @@ class ReagendarCitaAction
                 return [
                     'fecha' => $cita->fecha,
                     'hora' => substr((string) $cita->hora, 0, 5),
+                    'hora_hasta' => $cita->hora_hasta ? substr((string) $cita->hora_hasta, 0, 5) : null,
                     'bs_iguala' => $cita->bs_iguala,
                     'bs_anticipo' => $cita->bs_anticipo,
                     'porcentaje_comision' => $cita->porcentaje_comision,
@@ -56,9 +60,9 @@ class ReagendarCitaAction
             ->action(function (Consulta $record, array $arguments, array $data, Action $action): void {
                 $cita = $record->citas()->findOrFail($arguments['cita']);
 
-                // 30 min por cita: el nuevo horario no puede cruzarse con otra cita de sus abogados.
+                // El nuevo horario (desde–hasta) no puede cruzarse con otra cita de sus abogados.
                 $personal = $cita->personal()->pluck('personal.id')->all();
-                if ($motivo = \App\Support\ChoqueCitas::conflicto($personal, $data['fecha'], $data['hora'], $cita->getKey())) {
+                if ($motivo = \App\Support\ChoqueCitas::conflicto($personal, $data['fecha'], $data['hora'], $cita->getKey(), $data['hora_hasta'] ?? null)) {
                     Notification::make()->title('Horario no disponible')->body($motivo)->danger()->persistent()->send();
                     $action->halt();
                 }
@@ -66,6 +70,7 @@ class ReagendarCitaAction
                 $cita->update([
                     'fecha' => $data['fecha'],
                     'hora' => $data['hora'],
+                    'hora_hasta' => $data['hora_hasta'] ?? null,
                     'bs_iguala' => $data['bs_iguala'] ?? null,
                     'bs_anticipo' => $data['bs_anticipo'] ?? null,
                     'porcentaje_comision' => $data['porcentaje_comision'] ?? null,

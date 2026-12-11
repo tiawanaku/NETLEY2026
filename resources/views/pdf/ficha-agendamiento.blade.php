@@ -158,7 +158,7 @@
                     <td style="width:20%;"><span class="tipo">{{ $indice === 0 ? 'Agendar cita' : 'Cita reagendada' }}</span></td>
                     <td style="width:38%;"><span class="et">Abogado(a)</span><span class="va">{{ $cita->personal->pluck('nombre_completo')->join(', ') ?: '—' }}</span></td>
                     <td style="width:14%;"><span class="et">Fecha</span><span class="va">{{ $cita->fecha?->format('d/m/Y') ?? '—' }}</span></td>
-                    <td style="width:11%;"><span class="et">Hora</span><span class="va">{{ substr((string) $cita->hora, 0, 5) ?: '—' }}</span></td>
+                    <td style="width:11%;"><span class="et">Hora</span><span class="va">{{ $cita->horario ?: '—' }}</span></td>
                     <td style="width:17%;">
                         @if ($cita->anulada)
                             <span class="badge peligro">Anulada</span>

@@ -17,7 +17,7 @@
 <body>
     <div class="header">
         <h1>NETLEY</h1>
-        <p>Informe de Cita — {{ $cita->fecha->format('d/m/Y') }} {{ $cita->hora }}</p>
+        <p>Informe de Cita — {{ $cita->fecha->format('d/m/Y') }} {{ $cita->horario }}</p>
     </div>
 
     <table class="datos">

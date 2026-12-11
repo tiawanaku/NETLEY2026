@@ -230,12 +230,11 @@ class CitasRelationManager extends RelationManager
                     ->columnSpanFull(),
                 // El id fijo lo usa agenda-preview.blade.php al hacer clic en un día.
                 DatePicker::make('fecha')->label('Nueva fecha')->required()->extraInputAttributes(['id' => 'agendar-cita-fecha']),
-                // Citas del cliente ejecutivo: horario desde–hasta.
+                // Horario desde–hasta (citas del caso y de consultas).
                 \Filament\Schemas\Components\Grid::make(2)->schema([
-                    CampoHora::make('hora')->label($record->caso_id ? 'Nueva hora desde' : 'Nueva hora')->required(),
+                    CampoHora::make('hora')->label('Nueva hora desde')->required(),
                     CampoHora::make('hora_hasta')->label('Nueva hora hasta')
                         ->required()
-                        ->visible((bool) $record->caso_id)
                         ->rule(\App\Filament\Admin\Resources\Casos\Actions\CasoActions::reglaHoraHasta()),
                 ]),
                 Textarea::make('motivo')->label('Motivo')->required()->rows(3)->columnSpanFull(),
@@ -251,7 +250,7 @@ class CitasRelationManager extends RelationManager
                 $record->update([
                     'fecha' => $data['fecha'],
                     'hora' => $data['hora'],
-                    'hora_hasta' => $record->caso_id ? ($data['hora_hasta'] ?? null) : $record->hora_hasta,
+                    'hora_hasta' => $data['hora_hasta'] ?? null,
                     'observaciones' => $record->observacionesCon('Reprogramada', $data['motivo']),
                 ]);
 

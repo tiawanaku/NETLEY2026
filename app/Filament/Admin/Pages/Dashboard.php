@@ -78,7 +78,7 @@ class Dashboard extends BaseDashboard implements HasTable
     /** Tarjetas con una línea por abogado en su detalle. */
     public const POR_ABOGADO = ['agenda', 'agendados', 'por_cobrar', 'financieros', 'documentos', 'requerimientos'];
 
-    /** "EA": Ernesto Arancibia (personal 1), primera línea de Clientes agendados. */
+    /** EA: Ernesto Arancibia (personal 1), primera línea de Clientes agendados ("Ernesto Arancibia"). */
     public const PERSONAL_EA = 1;
 
     public function getTitle(): string
@@ -328,8 +328,10 @@ class Dashboard extends BaseDashboard implements HasTable
                 $lineas['mi'] = ['Mi agenda', 'normal', 'Mis citas de hoy'];
             }
 
-            if ($panel === 'agendados' && $this->ids() === null) {
-                $lineas['p'.self::PERSONAL_EA] = ['EA', 'normal', 'Ernesto Arancibia'];
+            // Primera línea de Clientes agendados: EA, "Ernesto Arancibia" (sin "Dr.", a pedido).
+            if ($panel === 'agendados' && $this->ids() === null && ($ea = \App\Models\Personal::find(self::PERSONAL_EA))) {
+                $nombreEa = trim(preg_replace('/^Dra?\.\s*/u', '', self::nombreCorto($ea)));
+                $lineas['p'.self::PERSONAL_EA] = [$nombreEa, 'normal', $nombreEa];
             }
 
             foreach ($this->abogados() as $id => $nombre) {
@@ -467,7 +469,7 @@ class Dashboard extends BaseDashboard implements HasTable
                 ->recordUrl(fn (Cita $c) => AgendaCalendario::urlCita($c))
                 ->columns([
                     TextColumn::make('fecha')->label('Fecha')->date('d/m/Y'),
-                    TextColumn::make('hora')->label('Hora')->formatStateUsing(fn ($state) => substr((string) $state, 0, 5)),
+                    TextColumn::make('hora')->label('Hora')->formatStateUsing(fn ($state, Cita $record) => $record->horario),
                     TextColumn::make('consulta.nombre_completo')->label('Nombre'),
                     TextColumn::make('abogados')->label('Abogado(s)')->state(fn (Cita $c) => $abogados($c)),
                     TextColumn::make('detalle')->label('Nota')->limit(60)->placeholder('—'),
@@ -581,7 +583,7 @@ class Dashboard extends BaseDashboard implements HasTable
                 ->recordUrl(fn (Cita $c) => AgendaCalendario::urlCita($c))
                 ->columns([
                     TextColumn::make('fecha')->label('Fecha')->date('d/m/Y'),
-                    TextColumn::make('hora')->label('Hora')->formatStateUsing(fn ($state) => substr((string) $state, 0, 5)),
+                    TextColumn::make('hora')->label('Hora')->formatStateUsing(fn ($state, Cita $record) => $record->horario),
                     TextColumn::make('nombre')->label('Nombre')
                         ->state(fn (Cita $c) => $c->caso?->cliente?->nombre_completo ?? $c->consulta?->nombre_completo ?? '—'),
                     TextColumn::make('origen')->label('Tipo')->badge()

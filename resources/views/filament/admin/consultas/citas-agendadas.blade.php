@@ -6,7 +6,7 @@
             <div style="border:1px solid rgba(128,128,128,.25);border-radius:12px;padding:14px 16px;">
                 <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
                     <div style="font-weight:700;font-size:15px;">
-                        {{ $cita->fecha?->format('d/m/Y') }} &middot; {{ substr((string) $cita->hora, 0, 5) }}
+                        {{ $cita->fecha?->format('d/m/Y') }} &middot; {{ $cita->horario }}
                     </div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;">
                         <span style="font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;{{ $cita->anulada ? 'background:#fee2e2;color:#991b1b;' : 'background:#dcfce7;color:#166534;' }}">

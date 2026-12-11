@@ -91,7 +91,7 @@
                 <dl class="netley-ficha-cita-datos">
                     <div><dt>Abogado(a)</dt><dd>{{ $cita->personal->pluck('nombre_completo')->join(', ') ?: '—' }}</dd></div>
                     <div><dt>Fecha</dt><dd>{{ $cita->fecha?->format('d/m/Y') ?? '—' }}</dd></div>
-                    <div><dt>Hora</dt><dd>{{ substr((string) $cita->hora, 0, 5) ?: '—' }}</dd></div>
+                    <div><dt>Hora</dt><dd>{{ $cita->horario ?: '—' }}</dd></div>
                 </dl>
                 <div class="netley-ficha-cita-estado">
                     @if ($cita->anulada)

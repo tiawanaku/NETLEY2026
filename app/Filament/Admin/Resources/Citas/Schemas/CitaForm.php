@@ -31,8 +31,11 @@ class CitaForm
                     ->multiple()
                     ->searchable(),
                 DatePicker::make('fecha')->required()->default(now()),
-                CampoHora::make('hora')->label('Hora')->required()
-                    ->rule(\App\Support\ChoqueCitas::regla(fn ($record) => $record?->getKey())),
+                \Filament\Schemas\Components\Grid::make(2)->schema([
+                    CampoHora::make('hora')->label('Hora desde')->required()
+                        ->rule(\App\Support\ChoqueCitas::regla(fn ($record) => $record?->getKey())),
+                    CampoHora::make('hora_hasta')->label('Hora hasta')->rule(\App\Filament\Admin\Resources\Casos\Actions\CasoActions::reglaHoraHasta()),
+                ]),
                 TextInput::make('tipo'),
                 TextInput::make('origen'),
                 Textarea::make('detalle'),

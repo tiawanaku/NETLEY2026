@@ -57,6 +57,7 @@ class ConfirmarAgendarCitaAction
                     $cita = $record->citas()->create([
                         'fecha' => $data['fecha'],
                         'hora' => $data['hora'],
+                        'hora_hasta' => $data['hora_hasta'] ?? null,
                         'detalle' => $data['detalle'] ?? null,
                         'bs_iguala' => $data['bs_iguala'] ?? null,
                         'bs_anticipo' => $data['bs_anticipo'] ?? null,
