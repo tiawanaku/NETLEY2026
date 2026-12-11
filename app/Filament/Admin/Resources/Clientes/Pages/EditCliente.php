@@ -308,10 +308,10 @@ class EditCliente extends EditRecord
     protected function reactivarCasoAction(): Action
     {
         return Action::make('reactivarCaso')
-            ->label('Reactivar')
+            ->label('Continuar proceso')
             ->icon('heroicon-o-arrow-path')
             ->color('warning')
-            ->modalHeading(fn (array $arguments): string => 'Reactivar caso N° '.($arguments['caso'] ?? ''))
+            ->modalHeading(fn (array $arguments): string => 'Continuar proceso del caso N° '.($arguments['caso'] ?? ''))
             ->modalWidth('5xl')
             ->fillForm(function (array $arguments, Action $action): array {
                 /** @var Cliente $cliente */
@@ -320,7 +320,7 @@ class EditCliente extends EditRecord
 
                 // Abierto por URL con saldo pendiente: aviso y a pagar.
                 if ($caso && \App\Filament\Admin\Resources\Casos\Actions\CasoActions::tieneSaldo($caso)) {
-                    Notification::make()->title('No se puede reactivar todavía')
+                    Notification::make()->title('No se puede continuar el proceso todavía')
                         ->body('El caso tiene un saldo pendiente de Bs. '.number_format((float) $caso->saldo, 0, '', '').'. Primero debe pagarse.')
                         ->warning()->persistent()->send();
                     $this->redirect(\App\Filament\Admin\Resources\Casos\Actions\CasoActions::urlPagarSaldo($caso));
@@ -341,7 +341,7 @@ class EditCliente extends EditRecord
             ->steps(fn (): array => ClienteCasoWizard::steps())
             ->modifyWizardUsing(fn (Wizard $wizard): Wizard => ClienteCasoWizard::configurarWizardModal($wizard))
             ->modalCancelAction(false)
-            ->modalSubmitActionLabel('Reactivar')
+            ->modalSubmitActionLabel('Continuar proceso')
             ->modalSubmitAction(fn (Action $action): Action => $action->extraAttributes(['data-enter-submit' => 'true']))
             ->action(function (array $data, array $arguments, Action $action): void {
                 $caso = $this->casoPendiente($arguments);
@@ -359,7 +359,7 @@ class EditCliente extends EditRecord
 
                 // Con saldo pendiente no se reactiva: primero se paga.
                 if (\App\Filament\Admin\Resources\Casos\Actions\CasoActions::tieneSaldo($caso)) {
-                    Notification::make()->title('No se puede reactivar todavía')
+                    Notification::make()->title('No se puede continuar el proceso todavía')
                         ->body('El caso tiene un saldo pendiente de Bs. '.number_format((float) $caso->saldo, 0, '', '').'. Primero debe pagarse.')
                         ->warning()->persistent()->send();
                     $this->redirect(\App\Filament\Admin\Resources\Casos\Actions\CasoActions::urlPagarSaldo($caso));
@@ -369,7 +369,7 @@ class EditCliente extends EditRecord
 
                 $caso = ClienteCasoWizard::reactivarCaso($caso, $data);
 
-                Notification::make()->title('Caso reactivado')->body('Se agregó el nuevo plan de pagos.')->success()->send();
+                Notification::make()->title('Proceso continuado')->body('Se agregó el nuevo plan de pagos.')->success()->send();
 
                 // Ficha del caso, en la pestaña Pagos (plan anterior + nuevo).
                 $this->redirect(CasoResource::getUrl('edit', ['record' => $caso]).'?relation=0');

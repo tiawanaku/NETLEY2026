@@ -209,22 +209,22 @@ class CasoActions
     }
 
     /**
-     * "Reactivar" de un caso Pendiente: abre en la ficha del cliente los 4
+     * "Continuar proceso" (antes "Reactivar") de un caso Pendiente: abre en la ficha del cliente los 4
      * pasos con lo que ya tenía el caso (EditCliente::reactivarCasoAction()).
      */
     public static function reactivarPendiente(): Action
     {
         return Action::make('reactivarPendiente')
-            ->label('Reactivar')
+            ->label('Continuar proceso')
             ->icon('heroicon-o-arrow-path')
             ->color('warning')
             ->visible(fn (Caso $record) => $record->estado === EstadoCaso::Pendiente && ! $record->trashed())
             // Con saldo pendiente no se puede reactivar: en lugar del
             // asistente, un aviso con "Ir a pagar" (pestaña Pagos del caso).
             ->url(fn (Caso $record): ?string => self::tieneSaldo($record) ? null : self::urlReactivarPendiente($record))
-            ->modalHeading('No se puede reactivar todavía')
+            ->modalHeading('No se puede continuar el proceso todavía')
             ->modalDescription(fn (Caso $record): string => 'El caso N° '.$record->id.' tiene un saldo pendiente de Bs. '
-                .number_format((float) $record->saldo, 0, '', '').'. Primero debe pagarse el saldo; después se puede reactivar.')
+                .number_format((float) $record->saldo, 0, '', '').'. Primero debe pagarse el saldo; después se puede continuar el proceso.')
             ->modalIcon('heroicon-o-banknotes')
             ->modalIconColor('warning')
             ->modalWidth('md')
