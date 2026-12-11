@@ -8,7 +8,9 @@ use App\Models\ActuadoCaso;
 use App\Support\BusquedaClientes;
 use App\Support\BusquedaGenerica;
 use BackedEnum;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\View;
@@ -17,8 +19,11 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Collection;
 use Livewire\Attributes\Url;
 
 /**
@@ -26,7 +31,9 @@ use Livewire\Attributes\Url;
  * hizo de cada actuado solicitado, ver ActuadoCaso). Arriba, "Diario"
  * (informes con fecha de hoy) y "Anteriores" (fecha anterior a hoy); la
  * barra de búsqueda con "Buscar en" busca por los datos del cliente / caso
- * o por los del actuado. Solo consulta.
+ * o por los del actuado. Como en "Ejecutar actuados": agrupados por
+ * instancia (Juzgado…, Fiscalía…, Otros), con casillas por fila y por
+ * sección; "Imprimir" saca en PDF las filas marcadas (o todas).
  */
 class ActuadosRealizados extends Page implements HasTable
 {
@@ -196,10 +203,90 @@ class ActuadosRealizados extends Page implements HasTable
             : $query->whereRaw("DATE_FORMAT(fecha, '%d/%m/%Y') like ?", ['%'.$fecha.'%']);
     }
 
+    /** Clave de la sección: tipo de instancia y, salvo en "Otros", su nombre. */
+    public static function claveGrupo(ActuadoCaso $a): string
+    {
+        return $a->instancia_tipo.'|'.($a->instancia_tipo === 'otros' ? '' : trim((string) $a->instancia));
+    }
+
+    /** "JUZGADO: Juzgado Público…", "FISCALÍA: …" u "OTROS" (como en Ejecutar actuados). */
+    public static function tituloGrupo(string $clave): string
+    {
+        [$tipo, $nombre] = array_pad(explode('|', $clave, 2), 2, '');
+
+        return mb_strtoupper(ActuadoCaso::INSTANCIAS[$tipo] ?? 'Otros').($nombre !== '' ? ': '.$nombre : '');
+    }
+
+    protected static function grupoInstancia(): Group
+    {
+        return Group::make('instancia')
+            ->label('Instancia')
+            ->titlePrefixedWithLabel(false)
+            ->getKeyFromRecordUsing(fn (ActuadoCaso $a): string => self::claveGrupo($a))
+            ->getTitleFromRecordUsing(fn (ActuadoCaso $a): string => self::tituloGrupo(self::claveGrupo($a)))
+            // Juzgado primero, luego Fiscalía y Otros; dentro, por nombre de la instancia.
+            ->orderQueryUsing(fn (Builder $query) => $query
+                ->orderByRaw("FIELD(instancia_tipo, 'juzgado', 'fiscalia', 'otros')")
+                ->orderByRaw("CASE WHEN instancia_tipo = 'otros' THEN '' ELSE TRIM(instancia) END"))
+            // Casilla de la sección: marca solo las filas de esa sección.
+            ->scopeQueryByKeyUsing(function (Builder $query, string $key) {
+                [$tipo, $nombre] = array_pad(explode('|', $key, 2), 2, '');
+
+                return $query->where('instancia_tipo', $tipo)
+                    ->when($tipo !== 'otros', fn (Builder $q) => $q->whereRaw('TRIM(instancia) = ?', [$nombre]));
+            });
+    }
+
+    /** PDF con los actuados indicados, agrupados por sección. */
+    protected function imprimir(Collection $actuados)
+    {
+        $grupos = $actuados
+            ->sortBy(fn (ActuadoCaso $a) => (array_search($a->instancia_tipo, array_keys(ActuadoCaso::INSTANCIAS), true) ?: 0).'|'.self::claveGrupo($a))
+            ->groupBy(fn (ActuadoCaso $a) => self::tituloGrupo(self::claveGrupo($a)))
+            ->map(fn (Collection $lista) => $lista->sortByDesc(fn (ActuadoCaso $a) => ($a->fecha?->format('Y-m-d') ?? '').' '.$a->hora.' '.str_pad((string) $a->id, 10, '0', STR_PAD_LEFT))->values());
+
+        return response()->streamDownload(
+            fn () => print (Pdf::loadView('pdf.actuados-a-realizar', [
+                'titulo' => 'LISTA DE ACTUADOS REALIZADOS',
+                'vacio' => 'No hay actuados realizados.',
+                'grupos' => $grupos,
+                'fecha' => now(),
+                'hasta' => null,
+                'responsable' => auth()->user()?->personal?->nombre_completo ?? auth()->user()?->name,
+            ])->setPaper('letter', 'landscape')->output()),
+            'actuados-realizados-'.now()->toDateString().'.pdf'
+        );
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            // Sin marcar: imprime todo lo que muestra la tabla (vista y búsqueda actuales).
+            Action::make('imprimir')
+                ->label('Imprimir')
+                ->icon('heroicon-o-printer')
+                ->action(fn () => $this->imprimir(
+                    $this->getFilteredSortedTableQuery()->with(['caso.cliente', 'personal'])->get()
+                )),
+        ];
+    }
+
     public function table(Table $table): Table
     {
         return $table
             ->query(fn () => $this->consulta($this->vista)->with(['caso.cliente', 'personal', 'origen']))
+            ->groups([self::grupoInstancia()])
+            ->defaultGroup(self::grupoInstancia())
+            ->groupingSettingsHidden()
+            // En el resto del panel la selección está apagada (AppServiceProvider).
+            ->selectable()
+            ->toolbarActions([
+                BulkAction::make('imprimirMarcados')
+                    ->label('Imprimir marcados')
+                    ->icon('heroicon-o-printer')
+                    ->deselectRecordsAfterCompletion()
+                    ->action(fn (EloquentCollection $records) => $this->imprimir($records->load(['caso.cliente', 'personal']))),
+            ])
             ->searchable()
             ->searchUsing(fn (Builder $query, string $search) => $this->aplicarBusqueda($query, $search))
             ->defaultSort(fn (Builder $query) => $query->orderByDesc('fecha')->orderByDesc('hora')->orderByDesc('id'))

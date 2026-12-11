@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="utf-8">
-    <title>Lista de actuados a realizar</title>
+    <title>{{ ucfirst(mb_strtolower($titulo ?? 'Lista de actuados a realizar')) }}</title>
     <style>
         body { font-family: Helvetica, Arial, sans-serif; font-size: 10.5px; color: #1a2537; }
         .header { text-align: center; margin-bottom: 14px; }
@@ -17,7 +17,7 @@
 </head>
 <body>
     <div class="header">
-        <h1>LISTA ACTUADOS A REALIZAR</h1>
+        <h1>{{ $titulo ?? 'LISTA ACTUADOS A REALIZAR' }}</h1>
         <p>{{ ucfirst($fecha->translatedFormat('l d \d\e F, Y')) }}{{ $hasta ? ' · hasta el '.\Illuminate\Support\Carbon::parse($hasta)->format('d-m-Y') : '' }}{{ $responsable ? ' — '.$responsable : '' }}</p>
     </div>
 
@@ -47,7 +47,7 @@
             </tbody>
         </table>
     @empty
-        <p>No hay actuados pendientes.</p>
+        <p>{{ $vacio ?? 'No hay actuados pendientes.' }}</p>
     @endforelse
 </body>
 </html>
