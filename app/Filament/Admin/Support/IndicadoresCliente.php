@@ -4,6 +4,7 @@ namespace App\Filament\Admin\Support;
 
 use App\Enums\EstadoCaso;
 use App\Enums\EstadoCuota;
+use App\Filament\Admin\Resources\Casos\Schemas\CierreCasoSchema;
 use App\Models\Caso;
 use App\Models\Cliente;
 use Illuminate\Support\Carbon;
@@ -22,24 +23,28 @@ use Illuminate\Support\HtmlString;
  * - Documento (alerta, solo si corresponde): algún caso quedó con
  *   "documentos_pendientes" (ver ClienteCasoWizard) y todavía no se le
  *   subió ninguno.
+ * - Apretón de manos (Hand i Hand, solo si corresponde): algún caso tiene
+ *   patrocinio HiH; enlace a la ficha de ese caso. Solo en la lista de
+ *   Clientes y en los casos de la ficha del cliente ($conPatrocinio), no en
+ *   el Escritorio.
  *
  * Requiere `casos.planesPago` precargado (ver ClientesTable::modifyQueryUsing)
  * para no disparar una consulta por fila.
  */
 class IndicadoresCliente
 {
-    public static function render(Cliente $cliente): HtmlString
+    public static function render(Cliente $cliente, bool $conPatrocinio = false): HtmlString
     {
-        return self::renderCasos($cliente->casos->filter(fn ($caso) => ! $caso->estado?->esCerrado()));
+        return self::renderCasos($cliente->casos->filter(fn ($caso) => ! $caso->estado?->esCerrado()), $conPatrocinio);
     }
 
     /**
      * Columna "Alerta" de la lista de casos en la ficha del cliente: los
      * mismos símbolos para un solo caso (sin alertas si está cerrado).
      */
-    public static function renderCaso(Caso $caso): ?HtmlString
+    public static function renderCaso(Caso $caso, bool $conPatrocinio = false): ?HtmlString
     {
-        return $caso->estado?->esCerrado() || $caso->trashed() ? null : self::renderCasos(collect([$caso]));
+        return $caso->estado?->esCerrado() || $caso->trashed() ? null : self::renderCasos(collect([$caso]), $conPatrocinio);
     }
 
     /**
@@ -52,7 +57,7 @@ class IndicadoresCliente
      *
      * @param  \Illuminate\Support\Collection<int, Caso>  $casosAbiertos
      */
-    protected static function renderCasos($casosAbiertos): HtmlString
+    protected static function renderCasos($casosAbiertos, bool $conPatrocinio = false): HtmlString
     {
         [$colorPago, $tituloPago, $casoPago] = self::estadoPago($casosAbiertos);
         [$colorVencimiento, $tituloVencimiento, $casoVence] = self::estadoVencimiento($casosAbiertos);
@@ -65,6 +70,12 @@ class IndicadoresCliente
         if ($casoDoc = $casosAbiertos->first(fn (Caso $caso) => (bool) $caso->documentos_pendientes)) {
             // Pestañas del caso: Pagos (0), Documentos (1), Datos judiciales (2), Citas (3).
             $html .= self::icono('heroicon-o-document-arrow-up', self::AMARILLO, 'Falta subir el documento de un caso', self::urlCaso($casoDoc).'?relation=1');
+        }
+
+        if ($conPatrocinio && $casoHih = $casosAbiertos->first(fn (Caso $caso) => CierreCasoSchema::tienePatrocinio($caso))) {
+            $html .= self::icono(self::SVG_HAND_I_HAND, self::AZUL,
+                'Patrocinio Hand i Hand: Bs. '.number_format((float) $casoHih->monto_patrocinio, 2, '.', ',').' — clic para ver el caso',
+                self::urlCaso($casoHih));
         }
 
         return new HtmlString($html);
@@ -139,9 +150,17 @@ class IndicadoresCliente
 
     protected const ROJO = '#dc2626';
 
+    protected const AZUL = '#2563eb';
+
+    /** Apretón de manos (Hand i Hand); Heroicons no tiene uno. Trazo de Lucide "handshake" (licencia ISC). */
+    protected const SVG_HAND_I_HAND = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="width:1.25rem;height:1.25rem;color:%s;"><path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/></svg>';
+
     protected static function icono(string $heroicon, string $color, string $titulo, ?string $url = null): string
     {
-        $svg = svg($heroicon, '', ['style' => "width:1.25rem;height:1.25rem;color:{$color};"])->toHtml();
+        // Un heroicon por nombre, o un <svg> propio con %s en el lugar del color.
+        $svg = str_starts_with($heroicon, '<svg')
+            ? sprintf($heroicon, $color)
+            : svg($heroicon, '', ['style' => "width:1.25rem;height:1.25rem;color:{$color};"])->toHtml();
 
         if ($url) {
             // La celda ya está dentro del enlace de la fila (a la ficha del

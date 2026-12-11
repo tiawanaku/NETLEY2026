@@ -99,7 +99,7 @@ class ClientesTable
                 TextColumn::make('indicadores')
                     ->label('Alertas')
                     ->html()
-                    ->state(fn (Cliente $record) => IndicadoresCliente::render($record)),
+                    ->state(fn (Cliente $record) => IndicadoresCliente::render($record, conPatrocinio: true)),
             ])
             ->defaultSort('id', 'desc')
             ->filters([

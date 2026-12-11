@@ -80,7 +80,7 @@ class CasosRelationManager extends RelationManager
                 TextColumn::make('alerta')
                     ->label('Alerta')
                     ->html()
-                    ->state(fn (Caso $record) => \App\Filament\Admin\Support\IndicadoresCliente::renderCaso($record))
+                    ->state(fn (Caso $record) => \App\Filament\Admin\Support\IndicadoresCliente::renderCaso($record, conPatrocinio: true))
                     ->placeholder('—'),
             ])
             // Sin botón de crear acá: "Añadir caso" está al lado de las

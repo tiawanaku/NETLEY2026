@@ -285,7 +285,7 @@ class BloquearHorario
                     ->action(fn () => static::descargarDeclaracion(BloqueoAgenda::find($arguments['id'] ?? 0))),
                 Action::make('quitarBloqueoConMotivo')
                     ->label('Desbloquear')
-                    ->icon('heroicon-o-trash')
+                    ->icon('heroicon-o-lock-open')
                     ->color('danger')
                     ->visible(fn () => (bool) BloqueoAgenda::find($arguments['id'] ?? 0)?->puedeQuitar(auth()->user()))
                     ->modalHeading('Desbloquear horario')

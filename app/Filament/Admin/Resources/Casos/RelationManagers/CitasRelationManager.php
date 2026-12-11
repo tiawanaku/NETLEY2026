@@ -227,7 +227,7 @@ class CitasRelationManager extends RelationManager
     {
         return Action::make('quitarBloqueoCaso')
             ->label('Desbloquear horario')
-            ->icon('heroicon-o-trash')
+            ->icon('heroicon-o-lock-open')
             ->color('danger')
             ->visible(fn (Cita $record): bool => $record->es_bloqueo && ! $record->anulada
                 && (bool) $this->bloqueo($record)?->puedeQuitar(auth()->user()))
