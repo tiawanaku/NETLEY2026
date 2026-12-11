@@ -12,7 +12,6 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
@@ -22,9 +21,9 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Pagos › Saldos por cobrar: los casos cerrados con pérdida (perdido,
  * transacción / acuerdo, desistimiento o abandono, ver
- * CierreCasoSchema::CON_PERDIDA) con el monto que quedó sin cobrar según su
- * informe de cierre: total, parte de Hand i Hand (patrocinio) y parte de
- * Netley (saldo pendiente), cada una con su responsable. Solo consulta.
+ * CierreCasoSchema::CON_PERDIDA) con lo que quedó sin cobrar según su
+ * informe de cierre. Columnas (a pedido): fecha de cierre, saldo de Netley,
+ * abogado responsable y "Ver", que lleva a la pestaña Pagos del caso.
  */
 class SaldosPorCobrar extends Page implements HasTable
 {
@@ -67,12 +66,22 @@ class SaldosPorCobrar extends Page implements HasTable
         return 'Bs. '.number_format((float) $monto, 0, ',', '.');
     }
 
+    /** Parte de Netley que quedó sin cobrar (si no se guardó aparte: total menos la de Hand i Hand). */
+    public static function saldoNetley(InformeCierreCaso $r): float
+    {
+        return $r->perdida_netley !== null
+            ? (float) $r->perdida_netley
+            : max((float) $r->perdida - (float) $r->perdida_hih, 0);
+    }
+
+    /** Pestaña "Pagos" de la ficha del caso. */
+    public static function urlPagos(InformeCierreCaso $r): string
+    {
+        return CasoResource::getUrl('edit', ['record' => $r->caso_id, 'relation' => 0]);
+    }
+
     public function table(Table $table): Table
     {
-        $parte = fn (mixed $monto, ?string $responsable): ?string => (float) $monto > 0
-            ? self::bs($monto).($responsable ? ' · '.$responsable : '')
-            : null;
-
         return $table
             ->query(fn () => InformeCierreCaso::query()
                 ->whereIn('resultado', CierreCasoSchema::CON_PERDIDA)
@@ -81,33 +90,35 @@ class SaldosPorCobrar extends Page implements HasTable
                 // Abogado / procuradora: solo los casos que le tocan (ver AlcancePersonal).
                 ->when(\App\Support\AlcancePersonal::idsRelevantes(auth()->user()), fn (Builder $q, array $ids) => $q
                     ->whereHas('caso.personal', fn (Builder $p) => $p->whereIn('personal.id', $ids)))
-                ->with(['caso.cliente', 'caso.delito']))
+                ->with(['caso.personal']))
             // Búsqueda con el selector "buscar por" (cliente del caso o NUREJ / CUD).
             ->searchable()
             ->searchUsing(fn (Builder $query, string $search) => $query->whereHas('caso', fn ($c) => \App\Support\BusquedaClientes::casos($c, $search, $this->campoBusqueda)))
             ->defaultSort('fecha_cierre', 'desc')
-            ->recordUrl(fn (InformeCierreCaso $r) => CasoResource::getUrl('edit', ['record' => $r->caso_id]))
+            ->recordUrl(fn (InformeCierreCaso $r) => self::urlPagos($r))
+            // Solo: Cerrado el, Saldo Netley, Abogado responsable y "Ver" (a Pagos).
             ->columns([
-                TextColumn::make('caso.cliente.nro_cliente')->label('ID cliente')->placeholder('—'),
-                TextColumn::make('caso.cliente.nombre_completo')->label('Nombre')->placeholder('—'),
-                TextColumn::make('caso_id')->label('Caso')->formatStateUsing(fn ($state) => 'N° '.$state),
-                TextColumn::make('caso.materia_legal')->label('Materia')->placeholder('—'),
-                TextColumn::make('resultado_texto')->label('Resultado')->badge()->color('gray'),
                 TextColumn::make('fecha_cierre')->label('Cerrado el')->date('d/m/Y')->sortable()->placeholder('—'),
-                TextColumn::make('hih')->label('Hand i Hand')->wrap()->placeholder('—')
-                    ->state(fn (InformeCierreCaso $r) => $parte($r->perdida_hih, $r->responsable_hih)),
-                TextColumn::make('netley')->label('Netley')->wrap()->placeholder('—')
-                    ->state(fn (InformeCierreCaso $r) => $parte($r->perdida_netley, $r->responsable_netley)),
-                TextColumn::make('perdida')->label('Por cobrar')
+                TextColumn::make('perdida_netley')->label('Saldo Netley')
+                    ->state(fn (InformeCierreCaso $r) => self::saldoNetley($r))
                     ->formatStateUsing(fn ($state) => self::bs($state))
                     ->color('danger')->weight('bold')->sortable()
-                    ->summarize(Sum::make()->label('Total')->formatStateUsing(fn ($state) => self::bs($state))),
+                    ->summarize(\Filament\Tables\Columns\Summarizers\Summarizer::make()->label('Total')
+                        ->using(fn (\Illuminate\Database\Query\Builder $query) => self::bs(
+                            $query->get(['perdida', 'perdida_hih', 'perdida_netley'])->sum(fn ($r) => $r->perdida_netley !== null
+                                ? (float) $r->perdida_netley
+                                : max((float) $r->perdida - (float) $r->perdida_hih, 0))
+                        ))),
+                TextColumn::make('abogado_responsable')->label('Abogado responsable')->wrap()->placeholder('—')
+                    ->state(fn (InformeCierreCaso $r) => $r->abogado_responsable
+                        ?: ($r->responsable_netley ?: $r->caso?->personal->pluck('nombre_completo')->join(', '))),
             ])
             ->recordActions([
                 Action::make('ver')
                     ->label('Ver')
                     ->icon('heroicon-o-eye')
-                    ->url(fn (InformeCierreCaso $r) => CasoResource::getUrl('edit', ['record' => $r->caso_id])),
+                    ->tooltip('Ir a los pagos del caso')
+                    ->url(fn (InformeCierreCaso $r) => self::urlPagos($r)),
             ])
             ->emptyStateHeading('No hay casos cerrados con pérdida')
             ->emptyStateDescription('Aquí aparecen los casos cerrados como perdidos, por acuerdo, desistimiento o abandono que quedaron con saldo sin cobrar.');
