@@ -26,7 +26,7 @@ class ClienteResource extends Resource
 
     protected static ?string $navigationLabel = 'Clientes';
 
-    protected static \UnitEnum|string|null $navigationGroup = 'Cliente Ejecutivo';
+    protected static \UnitEnum|string|null $navigationGroup = 'Clientes ejecutivos';
 
     protected static ?int $navigationSort = 30;
 
@@ -43,10 +43,10 @@ class ClienteResource extends Resource
         return \App\Support\AlcancePersonal::clientesDelAbogado(parent::getEloquentQuery());
     }
 
-    /** En modo simple (ver ModoMenu) el ítem del menú se llama "Clientes ejecutivos". */
+    /** En modo simple (ver ModoMenu) el ítem del menú se llama "Lista clientes ejecutivos". */
     public static function getNavigationLabel(): string
     {
-        return ModoMenu::esSimple() ? 'Clientes ejecutivos' : (static::$navigationLabel ?? 'Clientes');
+        return ModoMenu::esSimple() ? 'Lista clientes ejecutivos' : (static::$navigationLabel ?? 'Clientes');
     }
 
     /** Pasantes y procuradoras no pueden dar de alta clientes nuevos. */

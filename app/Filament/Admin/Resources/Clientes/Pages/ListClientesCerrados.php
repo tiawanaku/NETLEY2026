@@ -18,7 +18,7 @@ class ListClientesCerrados extends ListClientes
 
     protected function migas(): array
     {
-        return [['Cliente Ejecutivo'], ['Casos cerrados']];
+        return [['Clientes ejecutivos'], ['Casos cerrados']];
     }
 
     public function getTitle(): string

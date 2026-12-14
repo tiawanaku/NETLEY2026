@@ -157,12 +157,12 @@ class Migas
         $titulo = 'Proceso N° '.$caso->getKey();
 
         if ($caso->trashed()) {
-            return [['Cliente Ejecutivo'], ['Casos eliminados', $base.'?tab=eliminados'], [$titulo]];
+            return [['Clientes ejecutivos'], ['Casos eliminados', $base.'?tab=eliminados'], [$titulo]];
         }
 
         // "Pendiente" (falta iniciar costas y costos) va como un caso de la lista general.
         if ($caso->estado === EstadoCaso::Cerrado) {
-            return [['Cliente Ejecutivo'], ['Casos cerrados', ClienteResource::getUrl('cerrados')], [$titulo]];
+            return [['Clientes ejecutivos'], ['Casos cerrados', ClienteResource::getUrl('cerrados')], [$titulo]];
         }
 
         $escalones = [['Clientes ejecutivos', ClienteResource::getUrl('index')]];
@@ -186,7 +186,7 @@ class Migas
     public static function listadoCasos(?string $pestana): array
     {
         return [
-            ['Cliente Ejecutivo'],
+            ['Clientes ejecutivos'],
             [match ($pestana) {
                 'cerrados' => 'Casos cerrados',
                 'pendientes' => 'Casos cerrados pendientes',

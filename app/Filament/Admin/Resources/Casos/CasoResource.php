@@ -39,7 +39,7 @@ class CasoResource extends Resource
 
     protected static ?string $navigationLabel = 'Casos';
 
-    protected static \UnitEnum|string|null $navigationGroup = 'Cliente Ejecutivo';
+    protected static \UnitEnum|string|null $navigationGroup = 'Clientes ejecutivos';
 
     protected static ?int $navigationSort = 31;
 

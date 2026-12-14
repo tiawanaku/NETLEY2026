@@ -190,8 +190,8 @@ class AdminPanelProvider extends PanelProvider
                                 ->url(ConsultaResource::getUrl('index').'?tab=cerradas')
                                 ->isActiveWhen(fn (): bool => ConsultaResource::pestanaActual() === 'cerradas'),
                         ]),
-                        NavigationGroup::make('Cliente Ejecutivo')->collapsed()->items([
-                            NavigationItem::make('Clientes ejecutivos')
+                        NavigationGroup::make('Clientes ejecutivos')->collapsed()->items([
+                            NavigationItem::make('Lista clientes ejecutivos')
                                 ->icon('heroicon-o-identification')
                                 ->url(ClienteResource::getUrl('index'))
                                 ->isActiveWhen(fn (): bool => request()->routeIs(ClienteResource::getRouteBaseName().'.*')),

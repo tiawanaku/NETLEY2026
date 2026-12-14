@@ -34,7 +34,7 @@ class AgendaClientes extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Agenda';
 
-    protected static \UnitEnum|string|null $navigationGroup = 'Cliente Ejecutivo';
+    protected static \UnitEnum|string|null $navigationGroup = 'Clientes ejecutivos';
 
     protected static ?int $navigationSort = 36;
 
