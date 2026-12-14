@@ -33,7 +33,7 @@
                         <dt>Patrocinio HiH{{ \App\Filament\Admin\Support\ResumenPago::porcentaje($r['porcentaje_patrocinio']) }}</dt><dd>{{ $bs($r['patrocinio']) }}</dd>
                     @endif
                     <dt>Iguala Netley</dt><dd><strong>{{ $bs($r['iguala_netley']) }}</strong></dd>
-                    <dt>Anticipo</dt><dd>{{ $bs($r['anticipo']) }}</dd>
+                    <dt>Total pagado</dt><dd>{{ $bs($r['pagado']) }}</dd>
                     <dt>Saldo</dt><dd><strong>{{ $bs($r['saldo']) }}</strong></dd>
                 </dl>
 

@@ -43,7 +43,7 @@
                     <tr><td class="l">Patrocinio HiH{{ \App\Filament\Admin\Support\ResumenPago::porcentaje($r['porcentaje_patrocinio']) }}</td><td>{{ $bs($r['patrocinio']) }}</td></tr>
                 @endif
                 <tr><td class="l">Iguala Netley</td><td><strong>{{ $bs($r['iguala_netley']) }}</strong></td></tr>
-                <tr><td class="l">Anticipo</td><td>{{ $bs($r['anticipo']) }}</td></tr>
+                <tr><td class="l">Total pagado</td><td>{{ $bs($r['pagado']) }}</td></tr>
                 <tr><td class="l">Saldo</td><td><strong>{{ $bs($r['saldo']) }}</strong></td></tr>
             </table>
 
