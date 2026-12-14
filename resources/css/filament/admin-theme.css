@@ -1216,3 +1216,18 @@ div:has(> .netley-buscar-por--fecha) > .fi-ta-search-field { display: none !impo
 @media (max-width: 40rem) {
     .netley-buscar-por--fecha .fi-input-wrp:first-child { width: 7.5rem; }
 }
+
+/* Ficha del cliente: la pestaña elegida (Datos del cliente / Datos del
+   proceso) con un resaltado más fuerte que el gris por defecto. */
+.netley-tabs-cliente .fi-tabs-item.fi-active {
+    background-color: #1a2537;
+    box-shadow: 0 1px 3px rgba(26, 37, 55, 0.35);
+}
+.netley-tabs-cliente .fi-tabs-item.fi-active .fi-tabs-item-label,
+.netley-tabs-cliente .fi-tabs-item.fi-active .fi-icon {
+    color: #ffffff;
+    font-weight: 600;
+}
+.netley-tabs-cliente .fi-tabs-item:not(.fi-active):hover {
+    background-color: #e5ebf5;
+}

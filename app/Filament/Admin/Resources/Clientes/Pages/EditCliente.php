@@ -69,6 +69,8 @@ class EditCliente extends EditRecord
 
         if ($componente instanceof Tabs) {
             $componente->endRenderHooks([self::HOOK_FIN_PESTANAS]);
+            // Pestaña elegida bien resaltada (ver admin-theme.css, .netley-tabs-cliente).
+            $componente->extraAttributes(['class' => 'netley-tabs-cliente'], merge: true);
         }
 
         return $componente;
