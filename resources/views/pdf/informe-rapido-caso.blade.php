@@ -204,7 +204,7 @@
                     <td>{{ $fecha($pago->fecha_pago) }}</td>
                     <td>{{ $pago->nro_recibo ? 'N° '.$pago->nro_recibo : '—' }}</td>
                     <td>{{ $pago->concepto }}</td>
-                    <td>{{ $pago->forma_pago ? ucfirst($pago->forma_pago) : '—' }}</td>
+                    <td>{{ $pago->forma_pago ? $pago->forma_pago_texto : '—' }}</td>
                     <td class="der">{{ $bs($pago->monto) }}</td>
                 </tr>
             @endforeach

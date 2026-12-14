@@ -76,7 +76,7 @@ class CronologiaCaso
 
         foreach ($caso->pagos as $pago) {
             $agregar($pago->fecha_pago, 'pago', 'Pago — '.$pago->concepto,
-                collect([$bs($pago->monto), $pago->nro_recibo ? 'Recibo N° '.$pago->nro_recibo : null, $pago->forma_pago ? ucfirst($pago->forma_pago) : null])->filter()->join(' · '));
+                collect([$bs($pago->monto), $pago->nro_recibo ? 'Recibo N° '.$pago->nro_recibo : null, $pago->forma_pago ? $pago->forma_pago_texto : null])->filter()->join(' · '));
         }
 
         // Correcciones de pagos ("Editar pago"), con su justificación.

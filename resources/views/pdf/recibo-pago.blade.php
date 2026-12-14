@@ -6,13 +6,15 @@
     $numero = str_pad($pago->nro_recibo, 6, '0', STR_PAD_LEFT);
     $azul = '#1a2537';
 
-    $formaPagoTexto = match ($forma) {
+    // Una línea por forma de pago; con varias, cada una con su monto.
+    $formasPago = $pago->desgloseFormas();
+    $formaPagoTexto = collect($formasPago)->map(fn ($f) => match ($f['forma']) {
         'efectivo' => 'Efectivo',
         'qr' => 'QR',
         'cheque' => 'Cheque N° '.($pago->nro_cheque ?: '-').($pago->banco ? ' — Banco '.$pago->banco : ''),
         'banco' => 'Transferencia bancaria'.($pago->banco ? ' — Banco '.$pago->banco : ''),
-        default => ucfirst((string) $forma),
-    };
+        default => ucfirst((string) $f['forma']),
+    }.(count($formasPago) > 1 ? ': '.$bs($f['monto']) : ''))->all() ?: [ucfirst((string) $forma)];
 
     // Recuadro derecho (ver Pago::datosRecibo()).
     $caso = $pago->caso;
@@ -202,7 +204,7 @@
                 <tr>
                     <td style="width: 36%; padding-right: 14px;">
                         <div class="pago-titulo">FORMA DE PAGO</div>
-                        <div class="pago-caja" style="height: auto; display: inline-block; min-width: 180px;">{{ $formaPagoTexto }}</div>
+                        <div class="pago-caja" style="height: auto; display: inline-block; min-width: 180px;">{!! collect($formaPagoTexto)->map(fn ($t) => e($t))->join('<br>') !!}</div>
                     </td>
                     <td style="width: 64%;">
                         <table>

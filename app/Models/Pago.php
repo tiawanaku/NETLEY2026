@@ -17,6 +17,7 @@ class Pago extends Model
         'monto',
         'tipo_pago',
         'forma_pago',
+        'formas_pago',
         'nro_cheque',
         'banco',
         'fecha_pago',
@@ -59,6 +60,7 @@ class Pago extends Model
     {
         return [
             'monto' => 'decimal:2',
+            'formas_pago' => 'array',
             'fecha_pago' => 'date',
             'anulado' => 'boolean',
             'anulado_at' => 'datetime',
@@ -77,6 +79,38 @@ class Pago extends Model
         }
 
         return User::where('username', $this->registrado_por)->first()?->personal;
+    }
+
+    /**
+     * Desglose por forma de pago: [['forma' => 'efectivo', 'monto' => 100], ...].
+     * Los pagos anteriores al desglose tienen una sola forma por el total.
+     *
+     * @return array<int, array{forma: string, monto: float}>
+     */
+    public function desgloseFormas(): array
+    {
+        if (filled($this->formas_pago)) {
+            return collect($this->formas_pago)
+                ->map(fn ($f) => ['forma' => (string) $f['forma'], 'monto' => (float) $f['monto']])
+                ->values()
+                ->all();
+        }
+
+        return $this->forma_pago ? [['forma' => $this->forma_pago, 'monto' => (float) $this->monto]] : [];
+    }
+
+    /** "Efectivo", o "Efectivo Bs. 100 + QR Bs. 50" si se combinaron varias formas. */
+    public function getFormaPagoTextoAttribute(): string
+    {
+        $formas = $this->desgloseFormas();
+
+        if (count($formas) <= 1) {
+            return \App\Filament\Admin\Support\CamposPago::FORMAS[$formas[0]['forma'] ?? ''] ?? ucfirst((string) $this->forma_pago);
+        }
+
+        return collect($formas)
+            ->map(fn ($f) => (\App\Filament\Admin\Support\CamposPago::FORMAS[$f['forma']] ?? ucfirst($f['forma'])).' Bs. '.number_format($f['monto'], 0))
+            ->join(' + ');
     }
 
     /** "Anticipo", "Cuota N° 3" o "A cuenta": qué se pagó (tablas y recibo). */

@@ -230,6 +230,7 @@ class PlanesPagoRelationManager extends RelationManager
                             ->prefix('Bs.')
                             ->required()
                             ->live(onBlur: true)
+                            ->afterStateUpdated(fn ($state, $set, $get) => CamposPago::sincronizar($get, $set, $state))
                             ->default(fn (PlanPago $record) => PlanPagoRecalculo::esUltimaPendiente($record)
                                 ? (float) $record->caso->saldo
                                 : (float) $record->monto)
@@ -358,9 +359,7 @@ class PlanesPagoRelationManager extends RelationManager
 
                         return [
                             'monto' => (float) $pago->monto,
-                            'forma_pago' => $pago->forma_pago,
-                            'nro_cheque' => $pago->nro_cheque,
-                            'banco' => $pago->banco,
+                            ...CamposPago::llenar($pago),
                             'fecha_pago' => $pago->fecha_pago,
                             'sucursal' => $pago->sucursal,
                         ];
@@ -375,7 +374,7 @@ class PlanesPagoRelationManager extends RelationManager
                                         $pago = self::pagoDeCuota($record);
 
                                         return 'Recibo N° '.$pago->nro_recibo.' · Bs. '.PlanPagoRecalculo::bs((float) $pago->monto)
-                                            .' · '.$pago->fecha_pago?->format('d/m/Y').' · '.ucfirst((string) $pago->forma_pago);
+                                            .' · '.$pago->fecha_pago?->format('d/m/Y').' · '.$pago->forma_pago_texto;
                                     }),
                                 Placeholder::make('aviso_anulacion')
                                     ->hiddenLabel()
@@ -393,6 +392,8 @@ class PlanesPagoRelationManager extends RelationManager
                                 TextInput::make('monto')
                                     ->label('Monto')
                                     ->numeric()->integer()
+                                    ->live(onBlur: true)
+                                    ->afterStateUpdated(fn ($state, $set, $get) => CamposPago::sincronizar($get, $set, $state))
                                     ->prefix('Bs.')
                                     ->required()
                                     ->minValue(1)
@@ -414,6 +415,7 @@ class PlanesPagoRelationManager extends RelationManager
                             'monto' => (float) $data['monto'],
                             'fecha_pago' => $data['fecha_pago'],
                             'forma_pago' => $forma['forma_pago'],
+                            'formas_pago' => $forma['formas_pago'],
                             'nro_cheque' => $forma['nro_cheque'],
                             'banco' => $forma['banco'],
                             'sucursal' => $data['sucursal'],

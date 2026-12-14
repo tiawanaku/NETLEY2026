@@ -25,7 +25,9 @@ class PagosRelationManager extends RelationManager
     public function form(Schema $schema): Schema
     {
         return $schema->inlineLabel()->columns(1)->components([
-            TextInput::make('monto')->numeric()->integer()->prefix('Bs.')->required(),
+            TextInput::make('monto')->numeric()->integer()->prefix('Bs.')->required()
+                ->live(onBlur: true)
+                ->afterStateUpdated(fn ($state, $set, $get) => CamposPago::sincronizar($get, $set, $state)),
             ...CamposPago::components(),
             DatePicker::make('fecha_pago')->default(now())->required(),
             Select::make('sucursal')
@@ -57,6 +59,12 @@ class PagosRelationManager extends RelationManager
                     ->mutateDataUsing(function (array $data): array {
                         $caso = $this->getOwnerRecord();
 
+                        $data = [
+                            ...collect($data)->except(array_merge(
+                                ...array_map(fn ($f) => ['fp_'.$f, 'monto_'.$f], array_keys(CamposPago::FORMAS))
+                            ))->all(),
+                            ...CamposPago::datos($data),
+                        ];
                         $data['cliente_id'] = $caso->cliente_id;
                         $data['nro_recibo'] = Pago::siguienteRecibo();
                         $data['nro_cuota'] = Pago::where('caso_id', $caso->id)->count() + 1;

@@ -646,7 +646,7 @@ class ClienteCasoWizard
                 ->extraInputAttributes(self::atributosEnterPago()),
 
             // Datos del cobro de hoy (si hay anticipo).
-            Group::make(CamposPago::components(conTipo: false))
+            Group::make(CamposPago::components(conTipo: false, total: fn (Get $get) => self::plan(self::datosPlan($get))['pago_hoy']))
                 ->visible(fn (Get $get) => self::plan(self::datosPlan($get))['pago_hoy'] > 0)
                 ->columns(2)
                 ->columnSpanFull(),
@@ -887,7 +887,7 @@ class ClienteCasoWizard
                     'caso_id' => $caso->id,
                     'cliente_id' => $cliente->id,
                     'monto' => $plan['pago_hoy'],
-                    ...CamposPago::datos($data, tipoFijo: 'anticipo'),
+                    ...CamposPago::datos($data, tipoFijo: 'anticipo', total: $plan['pago_hoy']),
                     'fecha_pago' => now()->toDateString(),
                     'nro_cuota' => 1,
                     'nro_recibo' => $siguienteRecibo,
@@ -1034,7 +1034,7 @@ class ClienteCasoWizard
                     'caso_id' => $caso->id,
                     'cliente_id' => $cliente->id,
                     'monto' => $plan['pago_hoy'],
-                    ...CamposPago::datos($data, tipoFijo: 'anticipo'),
+                    ...CamposPago::datos($data, tipoFijo: 'anticipo', total: $plan['pago_hoy']),
                     'fecha_pago' => now()->toDateString(),
                     'nro_cuota' => $primerNumero,
                     'nro_recibo' => Pago::siguienteRecibo(),

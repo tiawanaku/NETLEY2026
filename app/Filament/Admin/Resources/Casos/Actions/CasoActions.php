@@ -401,9 +401,14 @@ class CasoActions
                     ->default(fn (Caso $record) => $record->planesPago()->where('estado', 'pendiente')->orderBy('numero')->value('id'))
                     ->required()
                     ->live()
-                    ->afterStateUpdated(fn ($state, $set) => $set('monto', PlanPago::find($state)?->monto)),
+                    ->afterStateUpdated(function ($state, $set, $get): void {
+                        $set('monto', PlanPago::find($state)?->monto);
+                        CamposPago::sincronizar($get, $set, PlanPago::find($state)?->monto);
+                    }),
                 TextInput::make('monto')
                     ->numeric()->integer()
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(fn ($state, $set, $get) => CamposPago::sincronizar($get, $set, $state))
                     ->prefix('Bs.')
                     ->required()
                     ->minValue(1)
