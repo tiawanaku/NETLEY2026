@@ -92,8 +92,9 @@ class CamposDomicilio
             CheckboxList::make('tipo_inmueble')
                 ->label('Tipo de inmueble')
                 ->options(self::TIPOS_INMUEBLE)
-                ->columns(3)
-                ->gridDirection('row')
+                // Las tres en una fila, sin cortar "Departamento" (ver
+                // .netley-checks-en-linea en admin-theme.css).
+                ->extraAttributes(['class' => 'netley-checks-en-linea'])
                 ->disabled($bloqueado),
             TextInput::make('zona')->label('Zona / barrio')->maxLength(100)->disabled($bloqueado)->extraInputAttributes(['data-enter-nav' => 'true']),
             TextInput::make('calles')->label('Calle(s)')->maxLength(200)->placeholder('Ej. Av. Arce esq. Calle 2')->disabled($bloqueado)->extraInputAttributes(['data-enter-nav' => 'true']),

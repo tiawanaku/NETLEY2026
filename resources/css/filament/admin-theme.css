@@ -1231,3 +1231,17 @@ div:has(> .netley-buscar-por--fecha) > .fi-ta-search-field { display: none !impo
 .netley-tabs-cliente .fi-tabs-item:not(.fi-active):hover {
     background-color: #e5ebf5;
 }
+
+/* Tipo de inmueble (CamposDomicilio): Departamento / Casa / Terreno en una
+   sola fila, cada opción sin partirse en dos líneas. */
+.netley-checks-en-linea.fi-fo-checkbox-list-options,
+.netley-checks-en-linea .fi-fo-checkbox-list-options {
+    display: flex !important;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.75rem;
+}
+.netley-checks-en-linea .fi-fo-checkbox-list-option,
+.netley-checks-en-linea .fi-fo-checkbox-list-option-label {
+    white-space: nowrap;
+}

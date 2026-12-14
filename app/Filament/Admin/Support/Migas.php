@@ -168,7 +168,7 @@ class Migas
         $escalones = [['Clientes ejecutivos', ClienteResource::getUrl('index')]];
 
         if ($caso->cliente) {
-            $escalones[] = [self::idCliente($caso->cliente), ClienteResource::getUrl('edit', ['record' => $caso->cliente_id]).'?relation=0'];
+            $escalones[] = [self::idYNombre($caso->cliente), ClienteResource::getUrl('edit', ['record' => $caso->cliente_id]).'?relation=0'];
         }
 
         $escalones[] = [$titulo];
@@ -176,13 +176,13 @@ class Migas
         return $escalones;
     }
 
-    /** El cliente en las migas: "ID 49" (el ID cliente del listado). */
-    /** "ID 49 — Juan Pérez López": en la ficha del cliente (a pedido). */
+    /** "ID 49 — Juan Pérez López": en la ficha del cliente y del proceso (a pedido). */
     public static function idYNombre(Cliente $cliente): string
     {
         return trim(self::idCliente($cliente).' — '.$cliente->nombre_completo, ' —');
     }
 
+    /** El cliente en las migas: "ID 49" (el ID cliente del listado). */
     public static function idCliente(Cliente $cliente): string
     {
         return 'ID '.($cliente->nro_cliente ?? $cliente->getKey());
