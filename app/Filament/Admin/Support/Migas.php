@@ -125,8 +125,8 @@ class Migas
     }
 
     /**
-     * Clientes ejecutivos › ID 49 (sin el grupo "Cliente Ejecutivo" delante,
-     * que repetía casi lo mismo; el cliente por su ID, no por el nombre).
+     * Clientes ejecutivos › ID 49 — Nombre completo (sin el grupo delante,
+     * que repetía casi lo mismo).
      */
     public static function clientes(?Cliente $cliente = null, ?string $extra = null): array
     {
@@ -135,7 +135,7 @@ class Migas
         ];
 
         if ($cliente) {
-            $escalones[] = [self::idCliente($cliente), $extra ? ClienteResource::getUrl('edit', ['record' => $cliente]) : null];
+            $escalones[] = [self::idYNombre($cliente), $extra ? ClienteResource::getUrl('edit', ['record' => $cliente]) : null];
         }
 
         if ($extra) {
@@ -177,6 +177,12 @@ class Migas
     }
 
     /** El cliente en las migas: "ID 49" (el ID cliente del listado). */
+    /** "ID 49 — Juan Pérez López": en la ficha del cliente (a pedido). */
+    public static function idYNombre(Cliente $cliente): string
+    {
+        return trim(self::idCliente($cliente).' — '.$cliente->nombre_completo, ' —');
+    }
+
     public static function idCliente(Cliente $cliente): string
     {
         return 'ID '.($cliente->nro_cliente ?? $cliente->getKey());

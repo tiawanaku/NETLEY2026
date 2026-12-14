@@ -28,7 +28,7 @@ class EditCliente extends EditRecord
             return [
                 ['Clientes ejecutivos'],
                 ['Casos cerrados', ClienteResource::getUrl('cerrados')],
-                [\App\Filament\Admin\Support\Migas::idCliente($this->getRecord())],
+                [\App\Filament\Admin\Support\Migas::idYNombre($this->getRecord())],
             ];
         }
 

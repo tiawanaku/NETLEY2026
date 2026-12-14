@@ -47,11 +47,12 @@ class CasosRelationManager extends RelationManager
             ->modifyQueryUsing(fn ($query) => \App\Support\AlcancePersonal::casosDelAbogado($query)
                 ->with(['personal', 'delito', 'delitosDenunciados', 'planesPago', 'casosDerivados'])
                 // Desde "Casos cerrados": solo los cerrados; en la ficha normal,
-                // todos menos los cerrados (esos se ven en "Casos cerrados").
+                // solo los activos (los pendientes están en "Casos cerrados
+                // pendientes" y los cerrados en "Casos cerrados").
                 ->when(
                     $this->soloCerrados,
                     fn ($query) => $query->where('estado', \App\Enums\EstadoCaso::Cerrado),
-                    fn ($query) => $query->where('estado', '!=', \App\Enums\EstadoCaso::Cerrado),
+                    fn ($query) => $query->where('estado', \App\Enums\EstadoCaso::Activo),
                 ))
             // Orden pedido; mismas columnas que la lista de Clientes ejecutivos.
             ->columns([
