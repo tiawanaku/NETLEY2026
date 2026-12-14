@@ -2,7 +2,6 @@
 
 namespace App\Filament\Admin\Resources\Clientes\Tables;
 
-use App\Filament\Admin\Support\FiltrosContacto;
 use App\Filament\Admin\Support\IndicadoresCliente;
 use App\Filament\Admin\Support\TelefonoColumna;
 use App\Models\Cliente;
@@ -65,6 +64,11 @@ class ClientesTable
                     ->formatStateUsing(fn (?string $state) => TelefonoColumna::html($state))
                     ->html()
                     ->searchable(),
+                TextColumn::make('ciudad')
+                    ->label('Ciudad')
+                    ->formatStateUsing(fn (?string $state) => filled($state) ? mb_convert_case(trim($state), MB_CASE_TITLE) : null)
+                    ->placeholder('—')
+                    ->searchable(),
                 // "Caso" y "Detalle" de Datos del proceso (NUREJ / CUD / otro).
                 TextColumn::make('caso')
                     ->label('Caso')
@@ -105,10 +109,47 @@ class ClientesTable
                     ->state(fn (Cliente $record) => IndicadoresCliente::render($record, conPatrocinio: true)),
             ])
             ->defaultSort('id', 'desc')
+            // Filtros pedidos: ciudad, abogado y N° de procesos (contados
+            // igual que la columna "N° de casos").
             ->filters([
-                SelectFilter::make('sucursal')
-                    ->options(['LA PAZ' => 'La Paz', 'SANTA CRUZ' => 'Santa Cruz', 'COCHABAMBA' => 'Cochabamba']),
-                ...FiltrosContacto::make(),
+                SelectFilter::make('ciudad')
+                    ->label('Ciudad')
+                    ->options(fn (): array => \App\Filament\Admin\Resources\Clientes\ClienteResource::getEloquentQuery()
+                        ->whereNotNull('ciudad')->where('ciudad', '!=', '')
+                        ->distinct()->pluck('ciudad')
+                        ->mapWithKeys(fn (string $c) => [mb_strtolower(trim($c)) => mb_convert_case(trim($c), MB_CASE_TITLE)])
+                        ->sort()
+                        ->all())
+                    ->searchable()
+                    ->query(fn (Builder $query, array $data) => $query->when(filled($data['value'] ?? null),
+                        fn (Builder $q) => $q->whereRaw('LOWER(TRIM(clientes.ciudad)) = ?', [$data['value']]))),
+                SelectFilter::make('abogado')
+                    ->label('Abogado')
+                    ->options(fn (): array => \App\Models\Personal::query()
+                        ->whereHas('casos', fn (Builder $casos) => \App\Support\AlcancePersonal::casosDelAbogado($casos))
+                        ->get()
+                        ->sortBy('nombre_completo')
+                        ->mapWithKeys(fn ($p) => [$p->id => $p->nombre_completo])
+                        ->all())
+                    ->searchable()
+                    ->query(fn (Builder $query, array $data) => $query->when(filled($data['value'] ?? null),
+                        fn (Builder $q) => $q->whereHas('casos', fn (Builder $casos) => \App\Support\AlcancePersonal::casosDelAbogado($casos)
+                            ->when($soloCerrados, fn (Builder $c) => $c->where('estado', \App\Enums\EstadoCaso::Cerrado))
+                            ->whereHas('personal', fn (Builder $p) => $p->whereKey($data['value']))))),
+                SelectFilter::make('nro_procesos')
+                    ->label($soloCerrados ? 'N° de procesos cerrados' : 'N° de procesos')
+                    ->options(['1' => '1', '2' => '2', '3' => '3', '4' => '4 o más'])
+                    ->query(function (Builder $query, array $data) use ($soloCerrados): Builder {
+                        if (blank($data['value'] ?? null)) {
+                            return $query;
+                        }
+
+                        $n = (int) $data['value'];
+                        $casos = fn (Builder $c) => \App\Support\AlcancePersonal::casosDelAbogado($c)
+                            ->when($soloCerrados, fn (Builder $c) => $c->where('estado', \App\Enums\EstadoCaso::Cerrado));
+
+                        return $query->whereHas('casos', $casos, $n >= 4 ? '>=' : '=', $n);
+                    }),
             ])
             ->modifyUngroupedRecordActionsUsing(fn ($action) => $action->button())
             ->recordActions([
@@ -118,7 +159,7 @@ class ClientesTable
                     ->icon('heroicon-o-eye')
                     ->visible($soloCerrados)
                     ->url(fn (Cliente $record): string => \App\Filament\Admin\Resources\Clientes\ClienteResource::getUrl('edit', ['record' => $record]).'?cerrados=1&relation=0'),
-                EditAction::make()->label('Editar')->visible(fn () => ! $soloCerrados && auth()->user()?->puede('editar')),
+                EditAction::make()->label('Ver')->icon('heroicon-o-eye')->visible(fn () => ! $soloCerrados && auth()->user()?->puede('editar')),
                 // Borrado lógico (ver Cliente::booted()): sus casos pasan a
                 // "Casos eliminados" y se pueden restaurar desde ahí.
                 DeleteAction::make()
