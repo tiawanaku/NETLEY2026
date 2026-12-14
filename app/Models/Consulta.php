@@ -43,6 +43,7 @@ class Consulta extends Model
         'zona',
         'calles',
         'numero_domicilio',
+        'tipo_inmueble',
         'indicaciones_domicilio',
         'ubicacion',
         'estado',
@@ -105,6 +106,7 @@ class Consulta extends Model
             'fecha_cierre' => 'date',
             'fecha_registro' => 'date',
             'ubicacion' => 'array',
+            'tipo_inmueble' => 'array',
         ];
     }
 

@@ -82,7 +82,7 @@
         </tr>
         <tr>
             <td class="et">Calle(s)</td><td class="va">{{ $v($cliente->calles) }}</td>
-            <td class="et">N° de domicilio</td><td class="va">{{ $v($cliente->numero_domicilio) }}</td>
+            <td class="et">N° de domicilio</td><td class="va">{{ $v($cliente->numero_domicilio) }}{{ filled($cliente->tipo_inmueble) ? ' ('.collect($cliente->tipo_inmueble)->map(fn ($t) => \App\Filament\Admin\Support\CamposDomicilio::TIPOS_INMUEBLE[$t] ?? $t)->join(', ').')' : '' }}</td>
         </tr>
         @if (filled($cliente->direccion))
             <tr>

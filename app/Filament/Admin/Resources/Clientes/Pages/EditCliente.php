@@ -406,6 +406,15 @@ class EditCliente extends EditRecord
         return $caso?->requiereCostasYCostos() ? $caso : null;
     }
 
+    /**
+     * Pestaña "Datos del cliente" abierta (no "Datos del proceso"): solo ahí
+     * se ven Editar, Imprimir datos y el acceso al portal.
+     */
+    public function enDatosCliente(): bool
+    {
+        return ! array_key_exists((string) ($this->activeRelationManager ?? ''), $this->getRelationManagers());
+    }
+
     protected function getHeaderActions(): array
     {
         return [
@@ -414,19 +423,19 @@ class EditCliente extends EditRecord
                 ->label('Editar')
                 ->icon('heroicon-o-pencil-square')
                 ->color('warning')
-                ->visible(fn () => ! $this->editando && auth()->user()?->puede('editar'))
+                ->visible(fn () => ! $this->editando && $this->enDatosCliente() && auth()->user()?->puede('editar'))
                 ->action(fn () => $this->redirect($this->urlFicha(editar: true))),
             // PDF con los datos personales y el mapa del domicilio.
             Action::make('imprimirCliente')
                 ->label('Imprimir datos')
                 ->icon('heroicon-o-printer')
                 ->color('gray')
-                ->visible(fn () => ! $this->editando)
+                ->visible(fn () => ! $this->editando && $this->enDatosCliente())
                 ->action(fn () => response()->streamDownload(
                     fn () => print (\Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.ficha-cliente', ['cliente' => $this->getRecord()])->output()),
                     'datos-cliente-'.($this->getRecord()->nro_cliente ?? $this->getRecord()->getKey()).'.pdf'
                 )),
-            ClienteActions::gestionarAcceso(),
+            ClienteActions::gestionarAcceso()->visible(fn () => $this->enDatosCliente()),
             // Sin "Eliminar" en la ficha (a pedido): el cliente se elimina
             // desde el listado de Clientes ejecutivos.
         ];

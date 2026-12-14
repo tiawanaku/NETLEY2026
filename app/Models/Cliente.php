@@ -44,6 +44,7 @@ class Cliente extends Model implements AuthenticatableContract
         'zona',
         'calles',
         'numero_domicilio',
+        'tipo_inmueble',
         'indicaciones_domicilio',
         'ubicacion',
         'nro_casos',
@@ -62,6 +63,7 @@ class Cliente extends Model implements AuthenticatableContract
             'fecha_nacimiento' => 'date',
             'password' => 'hashed',
             'ubicacion' => 'array',
+            'tipo_inmueble' => 'array',
             'fecha_eliminacion' => 'date',
         ];
     }

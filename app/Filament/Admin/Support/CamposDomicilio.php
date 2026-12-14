@@ -6,6 +6,7 @@ use Afsakar\LeafletMapPicker\LeafletMapPicker;
 use App\Filament\Admin\Forms\Components\CampoCiudad;
 use App\Support\PaisesCiudades;
 use Closure;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Utilities\Get;
@@ -32,6 +33,7 @@ class CamposDomicilio
         'zona',
         'calles',
         'numero_domicilio',
+        'tipo_inmueble',
         'indicaciones_domicilio',
         'ubicacion',
     ];
@@ -70,15 +72,31 @@ class CamposDomicilio
         ];
     }
 
+    /** Tipo de inmueble (casillas al lado de "N° casa / depto."; se pueden marcar varias). */
+    public const TIPOS_INMUEBLE = [
+        'departamento' => 'Departamento',
+        'casa' => 'Casa',
+        'terreno' => 'Terreno',
+    ];
+
     /**
-     * @return array<int, TextInput|Textarea>
+     * Orden pedido: N° casa / depto. con el tipo de inmueble al lado, y
+     * debajo Zona / barrio y Calle(s).
+     *
+     * @return array<int, TextInput|Textarea|CheckboxList>
      */
     public static function detalle(bool|Closure $bloqueado = false): array
     {
         return [
+            TextInput::make('numero_domicilio')->label('N° casa / depto.')->maxLength(50)->placeholder('Ej. 1234, Edif. Sol, Piso 3, Dpto. B')->disabled($bloqueado)->extraInputAttributes(['data-enter-nav' => 'true']),
+            CheckboxList::make('tipo_inmueble')
+                ->label('Tipo de inmueble')
+                ->options(self::TIPOS_INMUEBLE)
+                ->columns(3)
+                ->gridDirection('row')
+                ->disabled($bloqueado),
             TextInput::make('zona')->label('Zona / barrio')->maxLength(100)->disabled($bloqueado)->extraInputAttributes(['data-enter-nav' => 'true']),
             TextInput::make('calles')->label('Calle(s)')->maxLength(200)->placeholder('Ej. Av. Arce esq. Calle 2')->disabled($bloqueado)->extraInputAttributes(['data-enter-nav' => 'true']),
-            TextInput::make('numero_domicilio')->label('N° casa / depto.')->maxLength(50)->placeholder('Ej. 1234, Edif. Sol, Piso 3, Dpto. B')->disabled($bloqueado)->extraInputAttributes(['data-enter-nav' => 'true']),
             Textarea::make('indicaciones_domicilio')
                 ->label('Indicaciones')
                 ->placeholder('Referencias para llegar: color de la fachada, a lado de…, portón negro, etc.')

@@ -767,6 +767,7 @@ class ClienteCasoWizard
             'zona' => $data['zona'] ?? null,
             'calles' => $data['calles'] ?? null,
             'numero_domicilio' => $data['numero_domicilio'] ?? null,
+            'tipo_inmueble' => $data['tipo_inmueble'] ?? null ?: null,
             'indicaciones_domicilio' => $data['indicaciones_domicilio'] ?? null,
             'ubicacion' => CamposDomicilio::ubicacionValida($data['ubicacion'] ?? null),
             'extension' => $data['extension'] ?? null,

@@ -20,7 +20,8 @@ class ClienteActions
         return Action::make('gestionarAcceso')
             ->label(fn (Cliente $record) => $record->username ? 'Gestionar acceso al portal' : 'Dar acceso al portal')
             ->icon('heroicon-o-key')
-            ->color(fn (Cliente $record) => $record->username ? 'gray' : 'primary')
+            // Sin color (a pedido): gris, como "Imprimir datos".
+            ->color('gray')
             ->fillForm(fn (Cliente $record) => [
                 'username' => $record->username,
             ])
