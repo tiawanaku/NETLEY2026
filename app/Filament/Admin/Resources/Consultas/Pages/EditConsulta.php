@@ -167,19 +167,31 @@ class EditConsulta extends EditRecord
                 ->color('success')
                 ->disabled()
                 ->visible(fn (Consulta $record) => $record->caso_id !== null),
-            // Formulario impreso con los datos de esta ficha y las firmas del
-            // cliente y del abogado que inició sesión (pdf.formulario-consulta).
+            // Consulta abierta: formulario impreso con los datos de esta ficha
+            // y las firmas del cliente y del abogado que inició sesión
+            // (pdf.formulario-consulta). Cerrada: en su lugar, el informe de cierre.
             Action::make('imprimirFormularioConsulta')
                 ->label('Imprimir formulario')
                 ->icon('heroicon-o-printer')
                 ->color('gray')
-                ->visible(fn () => ! $this->editando)
+                ->visible(fn (Consulta $record) => ! $this->editando && $this->estaAbierta($record))
                 ->action(fn (Consulta $record) => response()->streamDownload(
                     fn () => print (Pdf::loadView('pdf.formulario-consulta', [
                         'consulta' => $record->load(['caso.cliente', 'delito', 'atendidoPor']),
                         'abogado' => auth()->user()?->personal?->nombre_completo ?: auth()->user()?->name,
                     ])->output()),
                     "formulario-consulta-{$record->id}.pdf"
+                )),
+            Action::make('informeCierrePdf')
+                ->label('Informe de cierre')
+                ->icon('heroicon-o-document-arrow-down')
+                ->color('gray')
+                ->visible(fn (Consulta $record) => ! $this->editando && ! $this->estaAbierta($record))
+                ->action(fn (Consulta $record) => response()->streamDownload(
+                    fn () => print (Pdf::loadView('pdf.informe-cierre-consulta', [
+                        'consulta' => $record->load(['respuestas.personal', 'respuestas.delito']),
+                    ])->output()),
+                    "informe-cierre-consulta-{$record->id}.pdf"
                 )),
             AgendarCitaAction::make(),
             CerrarConsultaAction::make(),
@@ -189,8 +201,8 @@ class EditConsulta extends EditRecord
 
     /**
      * En la vista normal todos los campos están deshabilitados (ver
-     * ConsultaForm), así que solo se ofrece, si la consulta ya está cerrada,
-     * descargar el informe de cierre en PDF. En modo edición (ver
+     * ConsultaForm), así que no hay botones abajo (el informe de cierre está
+     * arriba, en getHeaderActions()). En modo edición (ver
      * urlFicha()) se ofrecen "Guardar" y "Cancelar".
      *
      * Filament arma estos botones antes de ejecutar la acción del clic, así
@@ -209,19 +221,12 @@ class EditConsulta extends EditRecord
             ];
         }
 
-        return [
-            Action::make('informeCierrePdf')
-                ->label('Informe de cierre')
-                ->icon('heroicon-o-document-arrow-down')
-                ->color('gray')
-                ->visible(fn (Consulta $record) => ! in_array($record->estado, EstadoConsulta::abiertos(), true))
-                ->action(fn (Consulta $record) => response()->streamDownload(
-                    fn () => print (Pdf::loadView('pdf.informe-cierre-consulta', [
-                        'consulta' => $record->load(['respuestas.personal', 'respuestas.delito']),
-                    ])->output()),
-                    "informe-cierre-consulta-{$record->id}.pdf"
-                )),
-        ];
+        return [];
+    }
+
+    protected function estaAbierta(Consulta $record): bool
+    {
+        return in_array($record->estado, EstadoConsulta::abiertos(), true);
     }
 
     /** Ficha de esta consulta; con $editar abre directo en modo edición. */
