@@ -167,6 +167,20 @@ class EditConsulta extends EditRecord
                 ->color('success')
                 ->disabled()
                 ->visible(fn (Consulta $record) => $record->caso_id !== null),
+            // Formulario impreso con los datos de esta ficha y las firmas del
+            // cliente y del abogado que inició sesión (pdf.formulario-consulta).
+            Action::make('imprimirFormularioConsulta')
+                ->label('Imprimir formulario')
+                ->icon('heroicon-o-printer')
+                ->color('gray')
+                ->visible(fn () => ! $this->editando)
+                ->action(fn (Consulta $record) => response()->streamDownload(
+                    fn () => print (Pdf::loadView('pdf.formulario-consulta', [
+                        'consulta' => $record->load(['caso.cliente', 'delito', 'atendidoPor']),
+                        'abogado' => auth()->user()?->personal?->nombre_completo ?: auth()->user()?->name,
+                    ])->output()),
+                    "formulario-consulta-{$record->id}.pdf"
+                )),
             AgendarCitaAction::make(),
             CerrarConsultaAction::make(),
             ReactivarConsultaAction::make(),
