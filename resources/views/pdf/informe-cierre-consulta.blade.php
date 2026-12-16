@@ -66,5 +66,11 @@
     </table>
     <p><strong>Nota interna:</strong></p>
     <div class="texto">{{ $consulta->nota_interna ?: '-' }}</div>
+
+    {{-- Al final, quién cerró la consulta (consultas.cerrado_por_id). --}}
+    <table class="datos">
+        <tr><td class="label">Fecha de cierre</td><td>{{ $consulta->fecha_cierre?->format('d/m/Y') ?? '-' }}</td></tr>
+        <tr><td class="label">Cerrada por</td><td>{{ $consulta->cerradoPor?->nombre_completo ?? 'No registrado' }}</td></tr>
+    </table>
 </body>
 </html>

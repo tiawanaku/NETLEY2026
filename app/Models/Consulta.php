@@ -62,15 +62,22 @@ class Consulta extends Model
             $model->origen_detalle = Origenes::limpiarDetalle($model->origen, $model->origen_detalle);
 
             // Sea cual sea la pantalla que la cierre, queda la fecha en que
-            // pasó a un estado cerrado; al volver a abrirse (reactivar), se
-            // borra.
+            // pasó a un estado cerrado y quién la cerró (el personal del
+            // usuario con sesión); al volver a abrirse (reactivar), se borran.
             if ($model->isDirty('estado') && $model->estado) {
                 $abierta = in_array($model->estado, EstadoConsulta::abiertos(), true);
 
                 if ($abierta) {
                     $model->fecha_cierre = null;
-                } elseif (! $model->isDirty('fecha_cierre')) {
-                    $model->fecha_cierre = now();
+                    $model->cerrado_por_id = null;
+                } else {
+                    if (! $model->isDirty('fecha_cierre')) {
+                        $model->fecha_cierre = now();
+                    }
+
+                    if (! $model->isDirty('cerrado_por_id')) {
+                        $model->cerrado_por_id = auth()->user()?->personal_id;
+                    }
                 }
             }
         });
@@ -132,6 +139,12 @@ class Consulta extends Model
     public function atendidoPor(): BelongsTo
     {
         return $this->belongsTo(Personal::class, 'atendido_por_id');
+    }
+
+    /** Quién cerró la consulta (ver booted()). */
+    public function cerradoPor(): BelongsTo
+    {
+        return $this->belongsTo(Personal::class, 'cerrado_por_id');
     }
 
     public function delito(): BelongsTo

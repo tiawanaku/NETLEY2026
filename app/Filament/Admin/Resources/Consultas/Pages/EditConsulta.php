@@ -189,7 +189,7 @@ class EditConsulta extends EditRecord
                 ->visible(fn (Consulta $record) => ! $this->editando && ! $this->estaAbierta($record))
                 ->action(fn (Consulta $record) => response()->streamDownload(
                     fn () => print (Pdf::loadView('pdf.informe-cierre-consulta', [
-                        'consulta' => $record->load(['respuestas.personal', 'respuestas.delito']),
+                        'consulta' => $record->load(['respuestas.personal', 'respuestas.delito', 'cerradoPor']),
                     ])->output()),
                     "informe-cierre-consulta-{$record->id}.pdf"
                 )),
