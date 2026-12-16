@@ -1319,11 +1319,13 @@ class ClienteCasoWizard
 
         $html .= $filaResumen('Iguala Netley', $bs($plan['iguala_netley'] ?? $plan['monto_cliente']), fuerte: true);
 
-        $html .= $filaResumen('Anticipo', $bs($plan['pago_hoy']));
-
-        // Caso ya creado (planDeCaso): total pagado hasta hoy.
+        // Caso ya creado (planDeCaso: pestaña Pagos, cierre): solo el total
+        // pagado hasta hoy, sin "Anticipo" (a pedido). En los pasos del
+        // registro del caso (aún sin pagos) se muestra el anticipo.
         if (isset($plan['pagado'])) {
             $html .= $filaResumen('Total pagado', $bs($plan['pagado']));
+        } else {
+            $html .= $filaResumen('Anticipo', $bs($plan['pago_hoy']));
         }
 
         $html .= $filaResumen('Saldo', $bs($plan['saldo_cliente']), fuerte: true);
