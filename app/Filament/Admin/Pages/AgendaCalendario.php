@@ -211,12 +211,14 @@ class AgendaCalendario extends Page
      */
     protected function bloqueosEntre(string $desde, string $hasta): Collection
     {
-        // Un abogado solo ve sus propios bloqueos (aunque cambie ?personal=).
-        $soloDe = \App\Support\AlcancePersonal::abogado() ?? $this->personalId;
+        // Un abogado solo ve sus propios bloqueos y una procuradora los de
+        // sus abogados asignados (aunque cambie ?personal=).
+        $ids = \App\Support\AlcancePersonal::ids();
 
         return \App\Models\BloqueoAgenda::query()
             ->whereBetween('fecha', [$desde, $hasta])
-            ->when($soloDe, fn ($q) => $q->where('personal_id', $soloDe))
+            ->when($ids !== null, fn ($q) => $q->whereIn('personal_id', $ids))
+            ->when($this->personalId, fn ($q) => $q->where('personal_id', $this->personalId))
             ->with(['personal:id,nombres,ap_paterno', 'cliente:id,nro_cliente,nombres,ap_paterno,ap_materno'])
             ->orderBy('hora_desde')
             ->get()
@@ -225,7 +227,7 @@ class AgendaCalendario extends Page
 
     protected function citasQuery(): Builder
     {
-        // Un abogado solo ve sus propias citas.
+        // Un abogado solo ve sus propias citas; una procuradora, las de sus abogados.
         return \App\Support\AlcancePersonal::citasDelAbogado(Cita::query())
             ->where('anulada', false)
             ->when(
@@ -357,7 +359,7 @@ class AgendaCalendario extends Page
     {
         return Personal::query()
             ->where('profesion', 'Abogado')
-            ->when(\App\Support\AlcancePersonal::abogado(), fn ($q, $id) => $q->whereKey($id))
+            ->when(\App\Support\AlcancePersonal::ids() !== null, fn ($q) => $q->whereKey(\App\Support\AlcancePersonal::ids()))
             ->orderBy('nombres')
             ->get()
             ->mapWithKeys(fn (Personal $p) => [$p->id => $p->nombre_completo])

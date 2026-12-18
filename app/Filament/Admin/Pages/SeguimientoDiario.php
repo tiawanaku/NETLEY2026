@@ -38,9 +38,10 @@ class SeguimientoDiario extends Page
 
     protected string $view = 'filament.admin.pages.lista-seguimiento';
 
+    /** Las procuradoras no ven "Registrar actuados" (solo Ejecutar actuados y Registrar actuados realizados). */
     public static function canAccess(): bool
     {
-        return auth()->user()?->puede('seguimiento_diario') ?? false;
+        return (auth()->user()?->puede('seguimiento_diario') ?? false) && ! \App\Support\AlcancePersonal::procuradora();
     }
 
     public function getTitle(): string

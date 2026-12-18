@@ -61,9 +61,10 @@ class ActuadosRealizados extends Page implements HasTable
     #[Url]
     public string $vista = 'diario';
 
+    /** Las procuradoras no ven "Actuados realizados" (solo Ejecutar actuados y Registrar actuados realizados). */
     public static function canAccess(): bool
     {
-        return auth()->user()?->puede('seguimiento_diario') ?? false;
+        return (auth()->user()?->puede('seguimiento_diario') ?? false) && ! \App\Support\AlcancePersonal::procuradora();
     }
 
     public function getTitle(): string

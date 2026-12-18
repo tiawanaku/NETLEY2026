@@ -59,40 +59,53 @@ class AlcancePersonal
         return (bool) $user?->hasRole(Rol::Procurador);
     }
 
-    /** Casos (tabla casos) donde el abogado está asignado. */
-    public static function casosDelAbogado(Builder $query): Builder
+    /**
+     * ids de personal a los que se limita lo que ve el usuario con sesión:
+     * el Abogado, lo suyo; la Procuradora, lo de sus abogados asignados
+     * (ninguno asignado = no ve nada); el resto, null (todo). Lo usan los
+     * filtros de abajo.
+     *
+     * @return array<int, int>|null
+     */
+    public static function ids(): ?array
     {
-        $id = self::abogado();
-
-        return $id === null
-            ? $query
-            : $query->whereHas('personal', fn (Builder $q) => $q->where('personal.id', $id));
+        return self::idsRelevantes(auth()->user());
     }
 
-    /** Clientes con al menos un caso asignado al abogado. */
+    /** Casos (tabla casos) del abogado, o de los abogados asignados a la procuradora. */
+    public static function casosDelAbogado(Builder $query): Builder
+    {
+        $ids = self::ids();
+
+        return $ids === null
+            ? $query
+            : $query->whereHas('personal', fn (Builder $q) => $q->whereIn('personal.id', $ids));
+    }
+
+    /** Clientes con al menos uno de esos casos. */
     public static function clientesDelAbogado(Builder $query): Builder
     {
-        return self::abogado() === null
+        return self::ids() === null
             ? $query
             : $query->whereHas('casos', fn (Builder $q) => self::casosDelAbogado($q));
     }
 
-    /** Registros con caso_id (pagos, documentos…) de casos del abogado. */
+    /** Registros con caso_id (pagos, documentos, gastos…) de esos casos. */
     public static function delCasoDelAbogado(Builder $query): Builder
     {
-        return self::abogado() === null
+        return self::ids() === null
             ? $query
             : $query->whereHas('caso', fn (Builder $q) => self::casosDelAbogado($q));
     }
 
-    /** Citas donde el abogado figura como asignado. */
+    /** Citas donde figura el abogado (o alguno de los asignados a la procuradora). */
     public static function citasDelAbogado(Builder $query): Builder
     {
-        $id = self::abogado();
+        $ids = self::ids();
 
-        return $id === null
+        return $ids === null
             ? $query
-            : $query->whereHas('personal', fn (Builder $q) => $q->where('personal.id', $id));
+            : $query->whereHas('personal', fn (Builder $q) => $q->whereIn('personal.id', $ids));
     }
 
     /**
@@ -102,7 +115,7 @@ class AlcancePersonal
      */
     public static function consultasDelAbogado(Builder $query): Builder
     {
-        if (self::abogado() === null) {
+        if (self::ids() === null) {
             return $query;
         }
 
