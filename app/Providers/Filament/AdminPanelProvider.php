@@ -128,8 +128,8 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::SIDEBAR_FOOTER,
                 function (): HtmlString {
-                    // Los abogados tienen un menú fijo: sin interruptor.
-                    if (AlcancePersonal::abogado() !== null) {
+                    // Abogados y procuradoras tienen un menú fijo: sin interruptor.
+                    if (self::menuFijo()) {
                         return new HtmlString('');
                     }
 
@@ -158,14 +158,21 @@ class AdminPanelProvider extends PanelProvider
             // pestaña, así las que el abogado abra después quedan abiertas.
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
-                fn (): string|HtmlString => AlcancePersonal::abogado() === null ? '' : new HtmlString(
+                fn (): string|HtmlString => ! self::menuFijo() ? '' : new HtmlString(
                     "<script>try{if(!sessionStorage.getItem('netley-menu-cerrado')){localStorage.removeItem('collapsedGroups');sessionStorage.setItem('netley-menu-cerrado','1');}}catch(e){}</script>"
                 ),
             )
             ->navigation(function (NavigationBuilder $builder): NavigationBuilder|bool {
-                if (AlcancePersonal::abogado() === null) {
+                if (! self::menuFijo()) {
                     return true;
                 }
+
+                // Procuradora: solo Seguimiento, Gastos judiciales y Agenda
+                // (sin Consultas, Clientes ejecutivos ni Pagos), quitando los
+                // grupos de la lista de abajo.
+                $grupos = AlcancePersonal::procuradora()
+                    ? fn (array $g): array => array_values(array_filter($g, fn (NavigationGroup $grupo): bool => in_array($grupo->getLabel(), ['Seguimiento', 'Gastos judiciales', 'Agenda'], true)))
+                    : fn (array $g): array => $g;
 
                 // Por secciones, con los mismos nombres que el menú de siempre.
                 return $builder
@@ -175,7 +182,7 @@ class AdminPanelProvider extends PanelProvider
                             ->url(Dashboard::getUrl())
                             ->isActiveWhen(fn (): bool => request()->routeIs(Dashboard::getRouteName())),
                     ])
-                    ->groups([
+                    ->groups($grupos([
                         NavigationGroup::make('Consultas')->collapsed()->items([
                             NavigationItem::make('Nuevas consultas')
                                 ->icon('heroicon-o-inbox-arrow-down')
@@ -271,7 +278,7 @@ class AdminPanelProvider extends PanelProvider
                                 ->isActiveWhen(fn (): bool => request()->routeIs(CitaResource::getRouteBaseName().'.*')
                                     || request()->routeIs(AgendaCalendario::getRouteName())),
                         ]),
-                    ]);
+                    ]));
             })
             ->discoverResources(in: app_path('Filament/Admin/Resources'), for: 'App\Filament\Admin\Resources')
             ->discoverPages(in: app_path('Filament/Admin/Pages'), for: 'App\Filament\Admin\Pages')
@@ -294,5 +301,11 @@ class AdminPanelProvider extends PanelProvider
                 Authenticate::class,
                 ExigirCambioContrasena::class,
             ]);
+    }
+
+    /** Menú lateral fijo, sin interruptor "Menú simple": abogados y procuradoras. */
+    protected static function menuFijo(): bool
+    {
+        return AlcancePersonal::abogado() !== null || AlcancePersonal::procuradora();
     }
 }

@@ -47,6 +47,18 @@ class AlcancePersonal
         return $user?->personal_id && $user->hasRole(Rol::Abogado) ? (int) $user->personal_id : null;
     }
 
+    /**
+     * Procuradora: menú fijo con solo Seguimiento, Gastos judiciales y
+     * Agenda, sin interruptor de menú (ver AdminPanelProvider) y sin acceso
+     * a Consultas, Clientes ejecutivos, Pagos ni Estadísticas (User::puede()).
+     */
+    public static function procuradora(?User $user = null): bool
+    {
+        $user ??= auth()->user();
+
+        return (bool) $user?->hasRole(Rol::Procurador);
+    }
+
     /** Casos (tabla casos) donde el abogado está asignado. */
     public static function casosDelAbogado(Builder $query): Builder
     {

@@ -33,6 +33,12 @@ class PlanesPagoRelationManager extends RelationManager
 
     protected static ?string $title = 'Plan de pagos';
 
+    /** Pestaña "Pagos" de la ficha del caso: solo con permiso de Pagos (la Procuradora no la ve). */
+    public static function canViewForRecord(\Illuminate\Database\Eloquent\Model $ownerRecord, string $pageClass): bool
+    {
+        return (auth()->user()?->puede('pagos') ?? false) && parent::canViewForRecord($ownerRecord, $pageClass);
+    }
+
     public function form(Schema $schema): Schema
     {
         return $schema->inlineLabel()->columns(1)->components([

@@ -98,6 +98,12 @@ class Dashboard extends BaseDashboard implements HasTable
         $paneles = self::PANELES;
         $paneles['agenda'][0] = 'Agenda '.today()->year;
 
+        // Procuradora: solo Agenda y Requerimientos de hoy (actuados), sin
+        // consultas, clientes ejecutivos ni pagos.
+        if (\App\Support\AlcancePersonal::procuradora()) {
+            return array_intersect_key($paneles, ['agenda' => true, 'requerimientos' => true]);
+        }
+
         return $this->esAbogado() ? array_diff_key($paneles, ['clientes' => true]) : $paneles;
     }
 
@@ -140,6 +146,10 @@ class Dashboard extends BaseDashboard implements HasTable
     /** Lista que se muestra sin tarjeta elegida. */
     public function panelInicial(): string
     {
+        if (\App\Support\AlcancePersonal::procuradora()) {
+            return 'requerimientos';
+        }
+
         return $this->esAbogado() ? 'casos' : 'clientes';
     }
 

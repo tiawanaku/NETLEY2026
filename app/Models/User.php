@@ -56,6 +56,9 @@ class User extends Authenticatable implements FilamentUser
         return in_array($this->rol(), $roles, true);
     }
 
+    /** Secciones que la Procuradora no ve (ver puede()). */
+    public const VEDADO_PROCURADORA = ['consultas', 'clientes', 'pagos', 'estadisticas'];
+
     /** Master y Administrador tienen acceso total, como en el sistema legacy. */
     public function isAdmin(): bool
     {
@@ -79,6 +82,11 @@ class User extends Authenticatable implements FilamentUser
         }
 
         $rol = $this->rol();
+
+        // Procuradora: estas secciones nunca, sin importar la matriz.
+        if ($rol === Rol::Procurador && in_array($clave, self::VEDADO_PROCURADORA, true)) {
+            return false;
+        }
 
         return $rol && Permisos::tiene($rol, $clave);
     }
